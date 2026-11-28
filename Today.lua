@@ -679,6 +679,10 @@ local function Build()
     card:SetScript("OnMouseWheel", function(_, d)
         frame.off = math.max(0, math.min(math.max(0, #(frame.lines or {}) - ROWS), frame.off - d * 2)); Draw()
     end)
+    if T.ScrollBar then
+        T.ScrollBar(card, { total = function() return #(frame.lines or {}) end, visible = function() return ROWS end,
+            get = function() return frame.off end, set = function(v) frame.off = v; Draw() end })
+    end
 
     frame.status = T.Text(frame, 11, { color = C.muted, wrap = false })
     frame.status:SetPoint("BOTTOMLEFT", 16, 14); frame.status:SetPoint("RIGHT", frame, "RIGHT", -16, 0)
