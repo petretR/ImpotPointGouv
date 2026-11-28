@@ -835,6 +835,27 @@ Check("several AH sale mails paid in one gold change are each recorded as a sale
     Assert(a.i == "Cured Rugged Hide" and a.a == 505542 and b.i == "Black Dragonscale", "each with its item and amount")
 end)
 
+Check("looted coins after a mailbox whose close event never came are loot, not mail", function()
+    local L = ns.Ledger
+    L.OnMoney()
+    local n0 = #ns.db.tx
+    Fire("MAIL_SHOW")                                  -- no MAIL_CLOSED afterwards
+    Fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 17)
+    RunTimers(3)
+    Fire("LOOT_OPENED")
+    money = money + 412; L.OnMoney()
+    Fire("LOOT_CLOSED"); RunTimers(3)
+    local a = ns.db.tx[n0 + 1]
+    Assert(a and a.k == "loot" and a.a == 412, "coins filed as " .. tostring(a and a.k))
+    -- Still stuck in a mail context: the coin message fixes it.
+    Fire("MAIL_SHOW")
+    money = money + 300; L.OnMoney()
+    Fire("CHAT_MSG_MONEY", "You loot 3 Silver")
+    local b = ns.db.tx[n0 + 2]
+    Assert(b and b.k == "loot", "coin message did not retag the guessed mail: " .. tostring(b and b.k))
+    Fire("MAIL_CLOSED"); RunTimers(3)
+end)
+
 
 print(("\n%d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end
