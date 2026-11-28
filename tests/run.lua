@@ -835,6 +835,27 @@ Check("several AH sale mails paid in one gold change are each recorded as a sale
     Assert(a.i == "Cured Rugged Hide" and a.a == 505542 and b.i == "Black Dragonscale", "each with its item and amount")
 end)
 
+Check("mail Send tab: gold on each character, richest first, click sets the recipient", function()
+    local chars = ns.db.chars
+    local me = ns.Ledger.CharKey()
+    ns.db.chars = { [me] = chars[me] or { name = "Me" }, ["Player-9"] = { name = "Rich", money = 5000000, lastSeen = time() - 7200 },
+        ["Player-8"] = { name = "Poor", money = 300 } }
+    ns.db.settings.mailOverlay = true
+    Fire("MAIL_SHOW"); RunTimers(1)
+    ns.Mail.ShowOverlay(); ns.Mail.SetTab("send"); ns.Mail.DrawSend(); RunTimers(1)
+    local p = rawget(_G.ImpotPointGouvMailFrame, "send")
+    local rows = ns.Mail.GoldRows()
+    Assert(#rows == 3 and rows[1].name == "Rich" and rows[#rows].money <= rows[#rows - 1].money, "sorted by gold")
+    Assert(p.goldRows[1]:IsShown() and p.goldRows[1].name_ == "Rich", "richest on the first row")
+    local sent
+    rawset(p.to, "SetText", function(_, t) sent = t end)
+    p.goldRows[1]:GetScript("OnClick")(p.goldRows[1])
+    rawset(p.to, "SetText", nil)
+    Assert(sent == "Rich", "click sets the recipient")
+    Fire("MAIL_CLOSED")
+    ns.db.chars = chars
+end)
+
 
 print(("\n%d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end

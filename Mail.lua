@@ -10,7 +10,8 @@ local C = T.C
 local M = {}
 ns.Mail = M
 
-local W, H = 760, 560
+local W, H = 760, 640
+local GOLD_ROWS = 5
 local ROW_H = 40
 
 local KINDS = {
@@ -735,6 +736,35 @@ function M.BuildSend(f)
     p.bar = p:CreateTexture(nil, "ARTWORK", nil, 1); p.bar:SetTexture(T.WHITE); p.bar:SetVertexColor(unpack(C.gold))
     p.bar:SetPoint("LEFT", p.barBg, "LEFT"); p.bar:SetHeight(6)
 
+    -- Gold on each of your characters: who has some, who needs some. Click one to send to it.
+    local gh = T.Text(p, 12, { bold = true, text = Tr("Gold on your characters") }); gh:SetPoint("TOPLEFT", pad, -392)
+    p.goldTotal = T.Text(p, 11, { color = C.muted, justify = "RIGHT" }); p.goldTotal:SetPoint("TOPRIGHT", p, "TOPLEFT", pad + 250, -393)
+    p.goldRows = {}
+    for i = 1, GOLD_ROWS do
+        local r = CreateFrame("Button", nil, p)
+        r:SetSize(250, 20); r:SetPoint("TOPLEFT", pad, -412 - (i - 1) * 21)
+        r.hl = T.Rounded(r, { 1, 1, 1, 0 }, 4, "BACKGROUND", 1)
+        r.name = T.Text(r, 12); r.name:SetPoint("LEFT", 6, 0); r.name:SetWidth(140); r.name:SetWordWrap(false)
+        r.money = T.Text(r, 12, { justify = "RIGHT" }); r.money:SetPoint("RIGHT", -6, 0)
+        r:SetScript("OnEnter", function(self)
+            if not self.name_ then return end
+            self.hl:SetColor({ 1, 1, 1, 0.05 })
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(self.name_, 1, 1, 1)
+            if self.me then GameTooltip:AddLine(Tr("This character"), 0.7, 0.7, 0.7)
+            else
+                GameTooltip:AddLine(self.seen and (Tr("Gold when last logged in, %s ago")):format(self.seen) or Tr("Gold when last logged in"), 0.7, 0.7, 0.7)
+                GameTooltip:AddLine(Tr("Click: send to this character"), 0.88, 0.66, 0.24)
+            end
+            GameTooltip:Show()
+        end)
+        r:SetScript("OnLeave", function(self) self.hl:SetColor({ 1, 1, 1, 0 }); GameTooltip:Hide() end)
+        r:SetScript("OnClick", function(self)
+            if self.name_ and not self.me then p.to:SetText(self.name_); M.DrawSend() end
+        end)
+        p.goldRows[i] = r
+    end
+
     p.status = T.Text(p, 11, { color = C.muted, wrap = true, justify = "LEFT" })
     p.status:SetPoint("BOTTOMLEFT", pad, 64); p.status:SetWidth(250)
     p.go = T.Button(p, Tr("Send"), 250, 36, function() M.DoSend() end, "primary")
@@ -763,7 +793,7 @@ function M.BuildSend(f)
     local rh = T.Text(right, 11, { color = C.faint, text = Tr("click to add · right-click to remove · − / + or type the quantity") })
     rh:SetPoint("TOPRIGHT", -14, -11)
     p.rows = {}
-    for i = 1, 13 do
+    for i = 1, 18 do
         local r = CreateFrame("Button", nil, right)
         r:SetHeight(28)
         r:SetPoint("TOPLEFT", 8, -32 - (i - 1) * 29); r:SetPoint("TOPRIGHT", -8, -32 - (i - 1) * 29)
@@ -1037,9 +1067,60 @@ function DrawSendInner()
         p.qRules.text:SetText(nr > 0 and (Tr("By rules (%d)")):format(nr) or Tr("By rules"))
         p.qRules:SetDisabled(not to)
     end
+    M.DrawGold(p)
     local busy = ns.Routine and ns.Routine.IsSending()
     p.go.text:SetText(busy and "Sending…" or ((p.to:GetText() or "") ~= "" and ("Send to " .. p.to:GetText()) or "Send"))
     p.go:SetDisabled(busy or (stacks == 0 and money == 0) or (p.to:GetText() or "") == "")
+end
+
+local function Ago(t)
+    local s = math.max(0, time() - t)
+    if s < 3600 then return (Tr("%d min")):format(math.floor(s / 60)) end
+    if s < 2 * 86400 then return (Tr("%d h")):format(math.floor(s / 3600)) end
+    return (Tr("%d days")):format(math.floor(s / 86400))
+end
+
+-- Characters by gold, richest first; this character is always shown.
+function M.GoldRows()
+    local me = ns.Ledger.CharKey()
+    local out = {}
+    for key, c in pairs(ns.db.chars or {}) do
+        local name = (ns.Routine and ns.Routine.CharName(key)) or c.full or c.name
+        if name then
+            out[#out + 1] = { key = key, name = name, me = key == me, money = (key == me) and GetMoney() or (c.money or 0),
+                seen = c.lastSeen }
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.money ~= b.money then return a.money > b.money end
+        return a.name < b.name
+    end)
+    return out
+end
+
+function M.DrawGold(p)
+    local all = M.GoldRows()
+    local rows, total = {}, 0
+    for _, e in ipairs(all) do total = total + e.money end
+    -- The richest ones, then this character if it did not fit.
+    for _, e in ipairs(all) do if #rows < GOLD_ROWS - 1 or e.me then rows[#rows + 1] = e end end
+    while #rows > GOLD_ROWS do table.remove(rows, #rows - 1) end
+    p.goldTotal:SetText(#all > 1 and ns.FormatMoney(total, { iconSize = 10, short = true }) or "")
+    for i, r in ipairs(p.goldRows) do
+        local e = rows[i]
+        if e then
+            r.name_, r.me = e.name, e.me
+            r.seen = (not e.me and e.seen and e.seen > 0) and Ago(e.seen) or nil
+            r.name:SetText(e.name .. (e.me and Tr("  |cff8a877f(you)|r") or ""))
+            r.name:SetTextColor(unpack(((p.to:GetText() or "") == e.name) and C.gold or C.text))
+            r.money:SetText(ns.FormatMoney(e.money, { iconSize = 11, short = true }))
+            r.money:SetAlpha(e.money < 10000 and 0.55 or 1)
+            r:Show()
+        else
+            r.name_ = nil
+            r:Hide()
+        end
+    end
 end
 
 function M.DoSend()
