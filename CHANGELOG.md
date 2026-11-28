@@ -14,6 +14,8 @@ Every pull request adds its lines under **Unreleased**; a release pull request t
 - Lists: the Cooking list filters foods by buff (Strength, Agility, Stamina, Intellect, Spirit, AP, SP, HP, Misc), read from each food's tooltip so Forever's own foods are covered.
 
 ### Changed
+- Settings › Modules: the Lists, Market and Stock tabs can be turned off, so the window only shows what you use. The Stock tab starts off (turn it on there); the Overview's "Stock value" card keeps its total either way, and opens the tab when it is on. Scans and price history keep running for a tab that is off.
+- Characters is no longer a tab: the Characters button at the top right of Settings opens it, and "← Settings" goes back. `/ipg chars` and the minimap menu still open it.
 - Repost advice moved out of the chat. When you post an item that keeps expiring, Auctionator's "Post anyway?" confirmation (the one it shows when a vendor pays more) now also says to wait ("Expired 2× in a row: wait 2 days before posting it again") or to vendor it. The item tooltip at the AH and at vendors shows the same advice in one line. The message fits in two lines, so it no longer runs under the dialog's buttons. A single expiry no longer shows any advice: an auction often expires once (undercut, quiet hours).
 - Queue profitable: a craft for the AH needs real demand. It is skipped when the AH buys less than 1 a day (yours or the market's sales, setting) or when more than 7 days of sales are listed (setting); an item with no data gets one test craft, marked "test". Crafts are queued by expected profit per day, so a big margin on an item nobody buys no longer fills the queue.
 - Queue profitable: a craft for the AH needs real demand. It is skipped when the AH buys less than 1 a day (yours or the market's sales, setting) or when more than 7 days of sales are listed (setting); an item with no data gets one test craft, marked "test". Crafts are queued by expected profit per day, so a big margin on an item nobody buys no longer fills the queue. The message also counts the recipes left out because they earn less than your minimum profit or margin (reagents count at their market price, so selling them raw pays as much).
@@ -32,7 +34,6 @@ Every pull request adds its lines under **Unreleased**; a release pull request t
 - Leveling route: clicking an alternative uses that recipe for the step's skill range. "Reset my choices" clears these picks.
 
 ### Removed
-- The Stock tab. The Overview's "Stock value" card keeps the same total (everything you own, valued at the AH after the cut or at a vendor, whichever is higher); it is no longer clickable.
 - AH: the Buy reagents, Post and Cancel undercut buttons next to Scan, and the "Selling at the AH" settings that went with them. Buying and posting stay with the AH or Auctionator; the addon keeps the shopping list and the prices. The AH bar shrinks to one compact row: the Scan button and its status line. The "click Scan" reminder is gone: the bar already says how long ago the last full scan was.
 
 ### Fixed
