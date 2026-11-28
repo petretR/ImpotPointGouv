@@ -852,6 +852,35 @@ Check("item search: accents ignored, best match first, only priced items, UI ope
     ns.db.items, ns.db.prices = items, prices
 end)
 
+Check("lists: favorite recipes only, search box replaces the list", function()
+    local LS, LU = ns.Lists, ns.ListsUI
+    ns.UI.Toggle("lists")
+    LU.select = "all_cook"
+    local cook = LS.Get("all_cook")
+    Assert(cook and cook.favorable and #cook.recipes > 1, "cooking list with recipes")
+    Assert(LS.FavoriteView(cook) == nil, "no favorite: whole list")
+    local a, b = cook.recipes[1], cook.recipes[2]
+    LS.SetFavorite(a.id, true)
+    local v = LS.FavoriteView(cook)
+    Assert(v and #v.recipes == 1 and v.recipes[1] == a, "only the favorite recipe")
+    for _, e in ipairs(v.entries) do Assert(e.kind ~= "product" or e.id == a.id, "another product shown") end
+    ns.UI.Refresh()
+    local page = LU._page
+    Assert(page.list.favorites == 1, "Cooking shows the favorites view")
+    page.favOnly = false; ns.UI.Refresh()
+    Assert(page.list == cook, "every recipe when the pill is off")
+    page.favOnly = true
+    LS.SetFavorite(a.id, false)
+    Assert(not LS.IsFavorite(a.id), "removed")
+    -- Search: matches in the lists, then priced items.
+    local name = ns.Prices.HasName(b.id)
+    if name then
+        page.query = name; ns.UI.Refresh()
+        Assert(page.list.search and #page.list.entries >= 1, "search finds the recipe's product")
+        page.query = nil; ns.UI.Refresh()
+    end
+end)
+
 
 print(("\n%d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end
