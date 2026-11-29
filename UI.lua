@@ -376,12 +376,6 @@ local function BuildTransactions(page)
     end
 
     -- Thin scroll bar
-    local track = CreateFrame("Frame", nil, list)
-    track:SetPoint("TOPRIGHT", -8, -40); track:SetPoint("BOTTOMRIGHT", -8, 10); track:SetWidth(4)
-    T.Rounded(track, { 1, 1, 1, 0.04 }, 2, "BACKGROUND")
-    local thumb = CreateFrame("Frame", nil, track)
-    thumb:SetWidth(4)
-    T.Rounded(thumb, { C.gold[1], C.gold[2], C.gold[3], 0.55 }, 2, "ARTWORK")
 
     page.empty = T.Text(list, 13, { color = C.faint, justify = "CENTER",
         text = Tr("No transactions yet.") })
@@ -430,18 +424,10 @@ local function BuildTransactions(page)
             end
         end
         self.empty:SetShown(#filtered == 0)
-        local total = #filtered
-        if total > visible then
-            local h = track:GetHeight()
-            local th = math.max(24, h * visible / total)
-            thumb:SetHeight(th)
-            thumb:ClearAllPoints()
-            thumb:SetPoint("TOP", track, "TOP", 0, -(h - th) * self.offset / (total - visible))
-            track:Show()
-        else
-            track:Hide()
-        end
     end
+    T.ScrollBar(list, { top = 40, bottom = 10, right = 3, total = function() return #filtered end,
+        visible = function() return visible end, get = function() return page.offset end,
+        set = function(v) page.offset = v; page:Draw() end })
 
     function page:Refresh()
         for k, b in pairs(self.filterButtons) do b:SetSelected(k == self.filter) end

@@ -228,6 +228,97 @@ function T.Tab(parent, label, onClick)
     return b
 end
 
+-- Scroll bar for the lists drawn by offset (rows reused, no ScrollFrame).
+-- o = { total = fn() rows in the list, visible = fn() rows on screen, get = fn() offset, set = fn(offset),
+--       top = px, bottom = px, right = px }. Hidden when everything fits. Drag the thumb, or click the track to jump there.
+-- It follows the list by itself (checked a few times a second while visible): no call needed in the Draw functions.
+function T.ScrollBar(frame, o)
+    local bar = CreateFrame("Frame", nil, frame)
+    bar:SetWidth(12)
+    bar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -(o.right or 1), -(o.top or 6))
+    bar:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -(o.right or 1), o.bottom or 6)
+    bar:SetFrameLevel((frame:GetFrameLevel() or 1) + 20)
+    bar:EnableMouse(true)
+    local track = CreateFrame("Frame", nil, bar)
+    track:SetPoint("TOP"); track:SetPoint("BOTTOM"); track:SetWidth(4)
+    T.Rounded(track, { 1, 1, 1, 0.06 }, 2)
+    local thumb = CreateFrame("Frame", nil, bar)
+    thumb:SetWidth(4)
+    thumb:SetFrameLevel((bar:GetFrameLevel() or 1) + 1)
+    local fill = T.Rounded(thumb, { 0.55, 0.53, 0.50, 0.75 }, 2)
+    thumb:EnableMouse(true)
+
+    local function Range() return math.max(0, (o.total() or 0) - (o.visible() or 0)) end
+    local function Geometry()
+        local h = bar:GetHeight() or 0
+        local total, vis = o.total() or 0, o.visible() or 0
+        local th = (total > 0) and math.max(20, math.min(h, h * vis / total)) or h
+        return h, th
+    end
+    function bar:Update()
+        local range = Range()
+        if range <= 0 then self:SetAlpha(0); thumb:EnableMouse(false); self:EnableMouse(false); return end
+        self:SetAlpha(1); thumb:EnableMouse(true); self:EnableMouse(true)
+        local h, th = Geometry()
+        local off = math.max(0, math.min(range, o.get() or 0))
+        thumb:SetHeight(th)
+        thumb:ClearAllPoints()
+        thumb:SetPoint("TOP", bar, "TOP", 0, -((h - th) * off / range))
+    end
+    local function CursorY()
+        local _, y = GetCursorPosition()
+        return y / (bar:GetEffectiveScale() or 1)
+    end
+    -- Offset for a thumb whose top is at `y` pixels below the top of the bar.
+    local function OffsetAt(y)
+        local h, th = Geometry()
+        local range = Range()
+        if h - th <= 0 then return 0 end
+        return math.floor(math.max(0, math.min(1, y / (h - th))) * range + 0.5)
+    end
+    local drag
+    local function Hover(v)
+        local w = (v or drag) and 6 or 4
+        thumb:SetWidth(w); track:SetWidth(w)
+        fill:SetColor((v or drag) and { 0.88, 0.66, 0.24, 0.9 } or { 0.55, 0.53, 0.50, 0.75 })
+    end
+    thumb:SetScript("OnMouseDown", function()
+        drag = { y = CursorY(), top = (bar:GetTop() or 0) - (thumb:GetTop() or 0) }
+        Hover(true)
+    end)
+    -- Click on the track: the thumb jumps under the cursor, and follows it while the button is held.
+    bar:SetScript("OnMouseDown", function()
+        local _, th = Geometry()
+        local y = (bar:GetTop() or 0) - CursorY() - th / 2
+        o.set(OffsetAt(y))
+        bar:Update()
+        drag = { y = CursorY(), top = (bar:GetTop() or 0) - (thumb:GetTop() or 0) }
+        Hover(true)
+    end)
+    local function Stop() drag = nil; Hover(thumb:IsMouseOver()) end
+    thumb:SetScript("OnMouseUp", Stop)
+    bar:SetScript("OnMouseUp", Stop)
+    thumb:SetScript("OnEnter", function() Hover(true) end)
+    thumb:SetScript("OnLeave", function() Hover(false) end)
+    bar:SetScript("OnHide", function() drag = nil; Hover(false) end)
+    local wait = 0
+    bar:SetScript("OnUpdate", function(self, el)
+        if drag then
+            if not IsMouseButtonDown or not IsMouseButtonDown("LeftButton") then Stop(); return end
+            local off = OffsetAt(drag.top + (drag.y - CursorY()))
+            if off ~= o.get() then o.set(off) end
+            self:Update()
+            return
+        end
+        wait = wait - (el or 0)
+        if wait > 0 then return end
+        wait = 0.1
+        self:Update()
+    end)
+    bar:Update()
+    return bar
+end
+
 function T.Divider(parent, alpha)
     local t = parent:CreateTexture(nil, "ARTWORK")
     t:SetTexture(WHITE)

@@ -1021,6 +1021,8 @@ local function Build(panel)
         view.qoff = math.max(0, math.min(math.max(0, (view.ncrafts or 0) - QROWS), view.qoff - d))
         Q.Refresh()
     end)
+    T.ScrollBar(qc, { top = 34, total = function() return view.ncrafts or 0 end, visible = function() return QROWS end,
+        get = function() return view.qoff end, set = function(v) view.qoff = v; Q.Refresh() end })
 
     -- Courses
     local sc = Card(view)
@@ -1070,6 +1072,8 @@ local function Build(panel)
         view.soff = math.max(0, math.min(math.max(0, (view.nshop or 0) - SROWS), view.soff - d))
         Q.Refresh()
     end)
+    T.ScrollBar(sc, { top = 34, total = function() return view.nshop or 0 end, visible = function() return SROWS end,
+        get = function() return view.soff end, set = function(v) view.soff = v; Q.Refresh() end })
 
     view.rules = BuildRules(view)
 

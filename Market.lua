@@ -616,6 +616,8 @@ function M.BuildPage(page)
         page.offset = math.max(0, math.min(math.max(0, #(page.data or {}) - ROWS), page.offset - d * 3))
         page:Draw()
     end)
+    T.ScrollBar(list, { top = 34, total = function() return #(page.data or {}) end, visible = function() return ROWS end,
+        get = function() return page.offset end, set = function(v) page.offset = v; page:Draw() end })
 
     local function Money(v) return ns.FormatMoney(v, { iconSize = 11, short = true }) end
     function page:Draw()

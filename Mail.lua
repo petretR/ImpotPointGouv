@@ -366,6 +366,9 @@ local function Build()
         frame.offset = math.min(math.max(0, #mails - visible), math.max(0, frame.offset - delta * 2))
         M.Draw()
     end)
+    T.ScrollBar(list, { top = 34, right = 2, total = function() return #mails end,
+        visible = function() return #frame.rows end, get = function() return frame.offset end,
+        set = function(v) frame.offset = v; M.Draw() end })
 
     -- Bottom bar
     frame.status = T.Text(frame, 12, { color = C.muted })
@@ -835,10 +838,9 @@ function M.BuildSend(f)
     p.empty = T.Text(right, 12, { color = C.faint, text = Tr("Nothing mailable in your bags.") }); p.empty:SetPoint("CENTER")
     -- Shows that there are more items below (mouse wheel).
     p.more = T.Text(right, 11, { color = C.gold, justify = "CENTER" }); p.more:SetPoint("BOTTOM", 0, 8)
-    p.track = right:CreateTexture(nil, "ARTWORK"); p.track:SetTexture(T.WHITE); p.track:SetVertexColor(1, 1, 1, 0.05)
-    p.track:SetPoint("TOPRIGHT", -3, -32); p.track:SetPoint("BOTTOMRIGHT", -3, 28); p.track:SetWidth(3)
-    p.thumb = right:CreateTexture(nil, "ARTWORK", nil, 1); p.thumb:SetTexture(T.WHITE); p.thumb:SetVertexColor(unpack(C.gold))
-    p.thumb:SetWidth(3)
+    T.ScrollBar(right, { top = 32, bottom = 28, right = 0, total = function() return #(p.items or {}) end,
+        visible = function() return #p.rows end, get = function() return p.offset end,
+        set = function(v) p.offset = v; M.DrawSend() end })
     p:Hide()
 end
 
@@ -978,15 +980,9 @@ function DrawSendInner()
     if extra > 0 then
         local below = #p.items - p.offset - #p.rows
         p.more:SetText(below > 0 and (Tr("%d more below · scroll")):format(below) or "scroll up for more")
-        local h = p.track:GetHeight() or 0
-        local frac = #p.rows / #p.items
-        p.thumb:SetHeight(math.max(12, h * frac))
-        p.thumb:ClearAllPoints()
-        p.thumb:SetPoint("TOP", p.track, "TOP", 0, -(h - math.max(12, h * frac)) * (p.offset / extra))
     else
         p.more:SetText("")
     end
-    p.track:SetShown(extra > 0); p.thumb:SetShown(extra > 0)
     -- Quick recipients: bank, crafter, then your other characters.
     local RT = ns.Routine
     local me = ns.Ledger.CharKey()
