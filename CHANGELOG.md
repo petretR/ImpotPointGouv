@@ -6,6 +6,8 @@ Every pull request adds its lines under **Unreleased**; a release pull request t
 ## [Unreleased]
 
 ### Added
+- Mailbox, Send tab: "Gold on your characters" shows how much gold each of your characters has (as of their last login), richest first, with the total. Click one to send to it. The window is a little taller and shows more bag items.
+- Scroll bars on every scrolling list (Lists and its menu, Market, History, the craft advisor, the queue, the mailbox and its Send tab, Disenchant, the vendor list): they show where you are, drag the bar or click the track to jump.
 - Settings: Master Chef rank (WoW Forever Legacy talent, 0 to 5). Cooking margins, Queue profitable and the Cooking leveling route count its extra results on average (+10 % per rank).
 - Mail: rules, like TSM's mailing operations. A rule sends a kind of item (Leather, Herb, Food & Drink, Flask… the game's item types), the items you crafted, one of your lists or one item to one of your characters, keeping a number on the sender. In the Send tab, "By rules" selects everything that matches for the recipient with the most items; check and Send. "Rules…" opens the editor (first matching rule wins, a character never mails itself).
 - Overview: the Sales card splits your AH sales by origin: farmed or looted, trading profit (resold minus what you paid) and crafted; hover for the detail. Rebuilt from the logs already kept (oldest units sold first, mail between your characters keeps the origin, a craft uses up its reagents); items owned before tracking count as farmed.
@@ -14,6 +16,8 @@ Every pull request adds its lines under **Unreleased**; a release pull request t
 - Lists: the Cooking list filters foods by buff (Strength, Agility, Stamina, Intellect, Spirit, AP, SP, HP, Misc), read from each food's tooltip so Forever's own foods are covered.
 
 ### Changed
+- Settings › Modules: the Lists, Market and Stock tabs can be turned off, so the window only shows what you use. The Stock tab starts off (turn it on there); the Overview's "Stock value" card keeps its total either way, and opens the tab when it is on. Scans and price history keep running for a tab that is off.
+- Characters is no longer a tab: the Characters button at the top right of Settings opens it, and "← Settings" goes back. `/ipg chars` and the minimap menu still open it.
 - Repost advice moved out of the chat. When you post an item that keeps expiring, Auctionator's "Post anyway?" confirmation (the one it shows when a vendor pays more) now also says to wait ("Expired 2× in a row: wait 2 days before posting it again") or to vendor it. The item tooltip at the AH and at vendors shows the same advice in one line. The message fits in two lines, so it no longer runs under the dialog's buttons. A single expiry no longer shows any advice: an auction often expires once (undercut, quiet hours).
 - Queue profitable: a craft for the AH needs real demand. It is skipped when the AH buys less than 1 a day (yours or the market's sales, setting) or when more than 7 days of sales are listed (setting); an item with no data gets one test craft, marked "test". Crafts are queued by expected profit per day, so a big margin on an item nobody buys no longer fills the queue.
 - Queue profitable: a craft for the AH needs real demand. It is skipped when the AH buys less than 1 a day (yours or the market's sales, setting) or when more than 7 days of sales are listed (setting); an item with no data gets one test craft, marked "test". Crafts are queued by expected profit per day, so a big margin on an item nobody buys no longer fills the queue. The message also counts the recipes left out because they earn less than your minimum profit or margin (reagents count at their market price, so selling them raw pays as much).
@@ -36,6 +40,7 @@ Every pull request adds its lines under **Unreleased**; a release pull request t
 
 ### Fixed
 - Coins looted after a visit to the mailbox were filed as mail income (the mailbox stayed "open" for the addon when the game did not send its close event): looting now wins, closing any interaction window ends the mailbox, vendor or AH context, and a coin message corrects a guessed "mail".
+- Some pills had no label (Market "All" and "AH flip", Cooking "All", "Agility", "Intellect"): the font files are loaded at start and every label is drawn again once in the world and when the window first opens.
 - Mail: an item right-clicked from the bags while the mailbox is open went into the game's hidden send form, where you could not see or remove it. It now shows checked in the Send tab like the others; right-click a row to remove it.
 - AH purchases by buyout were sometimes logged under the wrong item (the last one searched, e.g. the item Auctionator looked up while you posted). The item now comes from the listing you bought.
 - Overview: Top AH sales lists 5 items, so the last one no longer runs into the version number.
