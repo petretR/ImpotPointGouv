@@ -27,10 +27,42 @@ local FONT_SEMI = ns.MEDIA .. "fonts\\Inter-SemiBold.ttf"
 T.WHITE, T.CIRCLE = WHITE, CIRCLE
 
 -- ------------------------------------------------------------ text
+-- Every text drawn with our font, to draw it again once the font files are loaded (weak keys: no leak).
+local fonted = setmetatable({}, { __mode = "k" })
 function T.SetFont(fs, size, bold)
     local ok = fs:SetFont(bold and FONT_SEMI or FONT_REG, size, "")
     if ok == false then fs:SetFont(STANDARD_TEXT_FONT, size, "") end
     fs:SetShadowOffset(0, 0)
+    fonted[fs] = { size, bold }
+end
+
+-- A text whose font file was not loaded yet when it was first set can stay blank (some pills had no label).
+-- Load both font files right away, then set the font and the text of every label again once in the world,
+-- and the first time each of our windows opens.
+local preload = UIParent and UIParent.CreateFontString and UIParent:CreateFontString(nil, "BACKGROUND")
+if preload then
+    preload:SetFont(FONT_SEMI, 12, ""); preload:SetText("AaIi"); preload:SetFont(FONT_REG, 12, ""); preload:SetText("AaIi")
+    preload:SetAlpha(0)
+end
+function T.RefreshFonts()
+    for fs, f in pairs(fonted) do
+        local t = fs.GetText and fs:GetText()
+        local ok = fs:SetFont(f[2] and FONT_SEMI or FONT_REG, f[1], "")
+        if ok == false then fs:SetFont(STANDARD_TEXT_FONT, f[1], "") end
+        if t and t ~= "" then fs:SetText(""); fs:SetText(t) end
+    end
+end
+local fontWatch = CreateFrame("Frame")
+fontWatch:RegisterEvent("PLAYER_ENTERING_WORLD")
+fontWatch:SetScript("OnEvent", function(self)
+    self:UnregisterEvent("PLAYER_ENTERING_WORLD")
+    C_Timer.After(1, T.RefreshFonts)
+end)
+-- First time a window is shown: its labels drawn again (frames built before the font was ready).
+function T.RefreshOnFirstShow(f)
+    if not f or not f.HookScript then return end
+    local done
+    f:HookScript("OnShow", function() if not done then done = true; C_Timer.After(0, T.RefreshFonts) end end)
 end
 
 function T.Text(parent, size, opts)
@@ -194,6 +226,97 @@ function T.Tab(parent, label, onClick)
     b:SetScript("OnClick", function(self) if not self.disabled and onClick then onClick(self) end end)
     b:SetSelected(false)
     return b
+end
+
+-- Scroll bar for the lists drawn by offset (rows reused, no ScrollFrame).
+-- o = { total = fn() rows in the list, visible = fn() rows on screen, get = fn() offset, set = fn(offset),
+--       top = px, bottom = px, right = px }. Hidden when everything fits. Drag the thumb, or click the track to jump there.
+-- It follows the list by itself (checked a few times a second while visible): no call needed in the Draw functions.
+function T.ScrollBar(frame, o)
+    local bar = CreateFrame("Frame", nil, frame)
+    bar:SetWidth(12)
+    bar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -(o.right or 1), -(o.top or 6))
+    bar:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -(o.right or 1), o.bottom or 6)
+    bar:SetFrameLevel((frame:GetFrameLevel() or 1) + 20)
+    bar:EnableMouse(true)
+    local track = CreateFrame("Frame", nil, bar)
+    track:SetPoint("TOP"); track:SetPoint("BOTTOM"); track:SetWidth(4)
+    T.Rounded(track, { 1, 1, 1, 0.06 }, 2)
+    local thumb = CreateFrame("Frame", nil, bar)
+    thumb:SetWidth(4)
+    thumb:SetFrameLevel((bar:GetFrameLevel() or 1) + 1)
+    local fill = T.Rounded(thumb, { 0.55, 0.53, 0.50, 0.75 }, 2)
+    thumb:EnableMouse(true)
+
+    local function Range() return math.max(0, (o.total() or 0) - (o.visible() or 0)) end
+    local function Geometry()
+        local h = bar:GetHeight() or 0
+        local total, vis = o.total() or 0, o.visible() or 0
+        local th = (total > 0) and math.max(20, math.min(h, h * vis / total)) or h
+        return h, th
+    end
+    function bar:Update()
+        local range = Range()
+        if range <= 0 then self:SetAlpha(0); thumb:EnableMouse(false); self:EnableMouse(false); return end
+        self:SetAlpha(1); thumb:EnableMouse(true); self:EnableMouse(true)
+        local h, th = Geometry()
+        local off = math.max(0, math.min(range, o.get() or 0))
+        thumb:SetHeight(th)
+        thumb:ClearAllPoints()
+        thumb:SetPoint("TOP", bar, "TOP", 0, -((h - th) * off / range))
+    end
+    local function CursorY()
+        local _, y = GetCursorPosition()
+        return y / (bar:GetEffectiveScale() or 1)
+    end
+    -- Offset for a thumb whose top is at `y` pixels below the top of the bar.
+    local function OffsetAt(y)
+        local h, th = Geometry()
+        local range = Range()
+        if h - th <= 0 then return 0 end
+        return math.floor(math.max(0, math.min(1, y / (h - th))) * range + 0.5)
+    end
+    local drag
+    local function Hover(v)
+        local w = (v or drag) and 6 or 4
+        thumb:SetWidth(w); track:SetWidth(w)
+        fill:SetColor((v or drag) and { 0.88, 0.66, 0.24, 0.9 } or { 0.55, 0.53, 0.50, 0.75 })
+    end
+    thumb:SetScript("OnMouseDown", function()
+        drag = { y = CursorY(), top = (bar:GetTop() or 0) - (thumb:GetTop() or 0) }
+        Hover(true)
+    end)
+    -- Click on the track: the thumb jumps under the cursor, and follows it while the button is held.
+    bar:SetScript("OnMouseDown", function()
+        local _, th = Geometry()
+        local y = (bar:GetTop() or 0) - CursorY() - th / 2
+        o.set(OffsetAt(y))
+        bar:Update()
+        drag = { y = CursorY(), top = (bar:GetTop() or 0) - (thumb:GetTop() or 0) }
+        Hover(true)
+    end)
+    local function Stop() drag = nil; Hover(thumb:IsMouseOver()) end
+    thumb:SetScript("OnMouseUp", Stop)
+    bar:SetScript("OnMouseUp", Stop)
+    thumb:SetScript("OnEnter", function() Hover(true) end)
+    thumb:SetScript("OnLeave", function() Hover(false) end)
+    bar:SetScript("OnHide", function() drag = nil; Hover(false) end)
+    local wait = 0
+    bar:SetScript("OnUpdate", function(self, el)
+        if drag then
+            if not IsMouseButtonDown or not IsMouseButtonDown("LeftButton") then Stop(); return end
+            local off = OffsetAt(drag.top + (drag.y - CursorY()))
+            if off ~= o.get() then o.set(off) end
+            self:Update()
+            return
+        end
+        wait = wait - (el or 0)
+        if wait > 0 then return end
+        wait = 0.1
+        self:Update()
+    end)
+    bar:Update()
+    return bar
 end
 
 function T.Divider(parent, alpha)

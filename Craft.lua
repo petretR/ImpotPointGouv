@@ -667,13 +667,9 @@ local function BuildPanel()
         r:Hide()
         panel.rows[i] = r
     end
-    local track = CreateFrame("Frame", nil, list)
-    track:SetPoint("TOPRIGHT", -6, -8); track:SetPoint("BOTTOMRIGHT", -6, 8); track:SetWidth(3)
-    T.Rounded(track, { 1, 1, 1, 0.04 }, 1, "BACKGROUND")
-    panel.thumb = CreateFrame("Frame", nil, track); panel.thumb:SetWidth(3)
-    T.Rounded(panel.thumb, { C.gold[1], C.gold[2], C.gold[3], 0.55 }, 1, "ARTWORK")
-    panel.track = track
     panel.offset = 0
+    T.ScrollBar(list, { right = 2, total = function() return #(panel.sorted or {}) end, visible = function() return VIS end,
+        get = function() return panel.offset end, set = function(v) panel.offset = v; CR.Draw() end })
     list:EnableMouseWheel(true)
     list:SetScript("OnMouseWheel", function(_, d)
         panel.offset = math.max(0, math.min(math.max(0, #panel.sorted - VIS), panel.offset - d * 2))
@@ -846,16 +842,6 @@ function CR.Draw()
         end
     end
     panel.listEmpty:SetShown(#list == 0)
-    if #list > VIS then
-        local h = panel.track:GetHeight()
-        local th = math.max(20, h * VIS / #list)
-        panel.thumb:SetHeight(th)
-        panel.thumb:ClearAllPoints()
-        panel.thumb:SetPoint("TOP", panel.track, "TOP", 0, -(h - th) * panel.offset / (#list - VIS))
-        panel.track:Show()
-    else
-        panel.track:Hide()
-    end
     for k, b in pairs(panel.sortButtons) do b:SetSelected(k == (ns.db.settings.craftSort or "profit")) end
     DrawDetail()
 end

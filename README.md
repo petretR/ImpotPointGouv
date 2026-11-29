@@ -49,7 +49,10 @@ What sells across the whole AH (estimated from full scans), what is worth farmin
 Click any item in Lists, Market or Stock, or search any item with the magnifier in the window header (accents ignored; shift-click an item to search it), to open its price history: the lowest listing (bait listings skipped) and the market price (average of the cheapest 15–30 %), from 1 day to All, with the units gone and newly listed at each scan. The usual price range shows as a band and the vendor price as a dotted line. Four key numbers: vs vendor or usual price, last 4 days, since the first scan, AH supply. Below the curve: usual price, usual range, volatility, estimated sales per day, vendor price and the verdict. Items in your lists get one point per scan for 7 days and a daily summary for 2 years; every other item one point per day. Shift-click links the item in chat.
 
 ### Stock tab
-Everything you own, on every character: bags, bank, warband bank, mail, AH listings and items in the mail to your characters. Each item is valued at its AH price after the 5 % cut or its vendor price, whichever is higher (soulbound items: vendor price only). Sort by name, quantity, unit value or total; filter AH-valued, vendor-valued or unpriced items. The Overview "Stock value" card uses the same numbers; click it to open the tab.
+Everything you own, on every character: bags, bank, warband bank, mail, AH listings and items in the mail to your characters. Each item is valued at its AH price after the 5 % cut or its vendor price, whichever is higher (soulbound items: vendor price only). Sort by name, quantity, unit value or total; filter AH-valued, vendor-valued or unpriced items. The Overview "Stock value" card uses the same numbers; click it to open the tab. Off by default: turn it on in Settings › Modules.
+
+### Settings
+Modules: turn the Lists, Market and Stock tabs on or off (Stock starts off); scans and price history keep running either way. The Characters button at the top right of Settings opens your characters: gold, professions, bank and crafter roles (`/ipg chars`).
 
 ### Crafting
 Craft advisor next to the profession window, a craft queue per crafter with adaptive stock targets and a budget cap, shopping list across all your characters, one key to craft the next recipe then disenchant.
