@@ -194,20 +194,31 @@ local MAIL_KINDS = { ah_sale = true, ah_refund = true, mail = true }
 -- Several pending operations of one kind arriving in a single gold change (vendor sales one after the
 -- other, or several mails collected at once: the game may add up their gold before telling us).
 local function TakeBatch(delta, kinds)
-    local now, sum, picks = GetTime(), 0, {}
+    local now = GetTime()
     for _, e in ipairs(pending) do
         if e.exp >= now and e.amount == delta then return nil end
     end
+    -- Candidates in arrival order; the game can add up any of them (not only the first ones), so look for
+    -- any set of them whose gold adds up to the change (small lists: depth-first, oldest first).
+    local cand = {}
     for i, e in ipairs(pending) do
-        if kinds[e.k] and e.amount and e.exp >= now then
-            sum = sum + e.amount
-            picks[#picks + 1] = i
-            if sum >= delta then break end
-        end
+        if kinds[e.k] and e.amount and e.amount > 0 and e.exp >= now then cand[#cand + 1] = i end
+        if #cand >= 24 then break end
     end
-    if sum ~= delta or #picks < 2 then return nil end
+    local pick, steps = {}, 0
+    local function Search(k, left)
+        if left == 0 then return #pick >= 2 end
+        if left < 0 or k > #cand or steps > 20000 then return false end
+        steps = steps + 1
+        local e = pending[cand[k]]
+        pick[#pick + 1] = cand[k]
+        if Search(k + 1, left - e.amount) then return true end
+        pick[#pick] = nil
+        return Search(k + 1, left)
+    end
+    if not Search(1, delta) then return nil end
     local out = {}
-    for j = #picks, 1, -1 do table.insert(out, 1, tremove(pending, picks[j])) end
+    for j = #pick, 1, -1 do table.insert(out, 1, tremove(pending, pick[j])) end
     return out
 end
 local VENDOR_KINDS = { vendor_sell = true }

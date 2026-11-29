@@ -1030,6 +1030,22 @@ Check("mail Send tab: gold on each character, richest first, click sets the reci
     ns.db.chars = chars
 end)
 
+Check("AH sale mails added up out of order are still each a sale", function()
+    local L = ns.Ledger
+    L.OnMoney()
+    local n0 = #ns.db.tx
+    L.Expect({ amount = 30000, k = "ah_sale", ttl = 20, info = { i = "Rugged Leather", q = 20 } })
+    L.Expect({ amount = 32000, k = "ah_sale", ttl = 20, info = { i = "Rugged Leather", q = 20 } })
+    L.Expect({ amount = 7300, k = "ah_sale", ttl = 20, info = { i = "Thick Leather", q = 14 } })
+    money = money + 32000 + 7300; L.OnMoney()   -- 2nd and 3rd mails, the 1st not yet
+    local a, b = ns.db.tx[n0 + 1], ns.db.tx[n0 + 2]
+    Assert(a and b and a.k == "ah_sale" and b.k == "ah_sale" and a.a + b.a == 39300, "two sales, got "
+        .. tostring(a and a.k) .. " / " .. tostring(b and b.k))
+    money = money + 30000; L.OnMoney()
+    local c = ns.db.tx[n0 + 3]
+    Assert(c and c.k == "ah_sale" and c.a == 30000, "the first mail afterwards")
+end)
+
 
 print(("\n%d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end
