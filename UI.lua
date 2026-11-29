@@ -32,10 +32,38 @@ local frame
 local pages, tabs = {}, {}
 local current
 
+-- Optional tabs (Settings › Modules). Off hides the tab and its ways in; scans and data keep running.
+local MODULES = {
+    { key = "lists", label = "Lists", default = true, tip = "Watch lists, profession lists and the leveling route." },
+    { key = "market", label = "Market", default = true, tip = "What sells across the AH, what to farm, flips." },
+    { key = "stock", label = "Stock", default = false, tip = "Everything you own, item by item, with its value." },
+}
+local MODULE_DEFAULT, MODULE_LABEL = {}, {}
+for _, m in ipairs(MODULES) do MODULE_DEFAULT[m.key] = m.default; MODULE_LABEL[m.key] = m.label end
+
+function UI.ModuleOn(key)
+    if MODULE_DEFAULT[key] == nil then return true end -- not optional
+    local v = ns.db and ns.db.settings.modules and ns.db.settings.modules[key]
+    if v == nil then return MODULE_DEFAULT[key] end
+    return v
+end
+
+function UI.SetModule(key, on)
+    ns.db.settings.modules = ns.db.settings.modules or {}
+    ns.db.settings.modules[key] = on and true or false
+    if UI.LayoutTabs then UI.LayoutTabs() end
+    ns.Fire("MODULES_CHANGED")
+end
+
+-- Pages shown inside another tab: that tab stays selected.
+local PARENT_TAB = { chars = "settings" }
+
 local function ShowPage(name)
+    if not UI.ModuleOn(name) then name = "bilan" end
     current = name
+    local tab = PARENT_TAB[name] or name
     for k, p in pairs(pages) do p:SetShown(k == name) end
-    for k, t in pairs(tabs) do t:SetSelected(k == name) end
+    for k, t in pairs(tabs) do t:SetSelected(k == tab) end
     if pages[name] and pages[name].Refresh then pages[name]:Refresh() end
 end
 
@@ -124,10 +152,11 @@ local function BuildBilan(page)
             card:SetScript("OnLeave", function() GameTooltip:Hide() end)
         end
         if i == 3 then
-            -- Click: the Stock tab (item by item detail).
+            -- Click: the Stock tab (item by item detail), when that module is on.
             card:EnableMouse(true)
-            card:SetScript("OnMouseUp", function() UI.Toggle("stock") end)
+            card:SetScript("OnMouseUp", function() if UI.ModuleOn("stock") then UI.Toggle("stock") end end)
             card:SetScript("OnEnter", function(self)
+                if not UI.ModuleOn("stock") then return end
                 GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
                 GameTooltip:AddLine(Tr("Click: see every item in the Stock tab"), 0.88, 0.66, 0.24)
                 GameTooltip:Show()
@@ -347,12 +376,6 @@ local function BuildTransactions(page)
     end
 
     -- Thin scroll bar
-    local track = CreateFrame("Frame", nil, list)
-    track:SetPoint("TOPRIGHT", -8, -40); track:SetPoint("BOTTOMRIGHT", -8, 10); track:SetWidth(4)
-    T.Rounded(track, { 1, 1, 1, 0.04 }, 2, "BACKGROUND")
-    local thumb = CreateFrame("Frame", nil, track)
-    thumb:SetWidth(4)
-    T.Rounded(thumb, { C.gold[1], C.gold[2], C.gold[3], 0.55 }, 2, "ARTWORK")
 
     page.empty = T.Text(list, 13, { color = C.faint, justify = "CENTER",
         text = Tr("No transactions yet.") })
@@ -401,18 +424,10 @@ local function BuildTransactions(page)
             end
         end
         self.empty:SetShown(#filtered == 0)
-        local total = #filtered
-        if total > visible then
-            local h = track:GetHeight()
-            local th = math.max(24, h * visible / total)
-            thumb:SetHeight(th)
-            thumb:ClearAllPoints()
-            thumb:SetPoint("TOP", track, "TOP", 0, -(h - th) * self.offset / (total - visible))
-            track:Show()
-        else
-            track:Hide()
-        end
     end
+    T.ScrollBar(list, { top = 40, bottom = 10, right = 3, total = function() return #filtered end,
+        visible = function() return visible end, get = function() return page.offset end,
+        set = function(v) page.offset = v; page:Draw() end })
 
     function page:Refresh()
         for k, b in pairs(self.filterButtons) do b:SetSelected(k == self.filter) end
@@ -429,6 +444,9 @@ local function BuildCharacters(page)
     title:SetPoint("TOPLEFT", 0, -2)
     page.sub = T.Text(page, 12, { color = C.muted })
     page.sub:SetPoint("LEFT", title, "RIGHT", 12, -1)
+    -- Opened from Settings: back where the Characters button was.
+    local back = T.Button(page, Tr("← Settings"), 110, 26, function() ShowPage("settings") end)
+    back:SetPoint("TOPRIGHT", 0, 0)
 
     local list = Card(page)
     list:SetPoint("TOPLEFT", 0, -42)
@@ -511,6 +529,10 @@ local function BuildSettings(page)
     local title = T.Text(page, 20, { bold = true, text = Tr("Settings") })
     title:SetPoint("TOPLEFT", 0, -2)
     page.items = {}
+    -- Characters: roles (bank, crafter) and professions, opened from here rather than its own tab.
+    local charsB = T.Button(page, Tr("Characters"), 110, 26, function() ShowPage("chars") end)
+    charsB:SetPoint("TOPRIGHT", 0, 0)
+    charsB.tooltip = Tr("Your characters: gold, professions, bank and crafter roles.")
     local cols = { Card(page), Card(page) }
     cols[1]:SetPoint("TOPLEFT", 0, -42); cols[1]:SetPoint("BOTTOMRIGHT", page, "BOTTOM", -6, 0)
     cols[2]:SetPoint("TOPLEFT", page, "TOP", 6, -42); cols[2]:SetPoint("BOTTOMRIGHT", 0, 0)
@@ -556,6 +578,23 @@ local function BuildSettings(page)
     local pct = function(v) return v .. " %" end
     local plain = function(v) return tostring(v) end
     local st = function() return ns.db.settings end
+
+    -- Optional tabs: one pill each, lit when the tab is shown.
+    Head(2, "Modules")
+    do
+        local yy = Row(2, "Tabs", "Turn off the tabs you don't use. Scans and price history keep running.")
+        local prev
+        for i = #MODULES, 1, -1 do
+            local m = MODULES[i]
+            local b = T.Button(cols[2], Tr(m.label), 70, 24, function()
+                UI.SetModule(m.key, not UI.ModuleOn(m.key)); page:Refresh()
+            end, "pill")
+            if prev then b:SetPoint("RIGHT", prev, "LEFT", -6, 0) else b:SetPoint("TOPRIGHT", -16, yy) end
+            prev = b
+            b.tooltip = Tr(m.tip)
+            page.items[#page.items + 1] = function() b:SetSelected(UI.ModuleOn(m.key)) end
+        end
+    end
 
     Head(1, "General")
     Toggle(1, "ImpotPointGouv mailbox", function() return st().mailOverlay ~= false end,
@@ -614,7 +653,7 @@ local function BuildSettings(page)
         T.Dialog({ text = Tr("ImpotPointGouv: erase all history (transactions, charts, characters)?\nThis cannot be undone."),
             accept = Tr("Erase all"), onAccept = function() L.Reset(); ns.Print(Tr("history erased. The tax office starts over.")) end })
     end)
-    reset:SetPoint("TOPLEFT", 16, y[2])
+    reset:SetPoint("LEFT", setupB, "RIGHT", 8, 0)
     reset.text:SetTextColor(unpack(C.neg))
 
     function page:Refresh() for _, f in ipairs(self.items) do f() end end
@@ -624,6 +663,7 @@ end
 local function Build()
     frame = CreateFrame("Frame", "ImpotPointGouvFrame", UIParent)
     frame:SetSize(WIDTH, HEIGHT)
+    T.RefreshOnFirstShow(frame)
     frame:SetPoint("CENTER")
     frame:SetFrameStrata("HIGH")
     frame:SetToplevel(true)
@@ -661,20 +701,35 @@ local function Build()
     rtB:SetPoint("RIGHT", deB, "LEFT", -6, 0)
     -- Disenchant only on an enchanter character; otherwise Today takes its place.
     frame.deB, frame.rtB, frame.closeB = deB, rtB, close
+    local seB = T.Button(header, "", 30, 26, function(self) ns.Search.Toggle(self) end)
+    seB:SetPoint("RIGHT", rtB, "LEFT", -6, 0)
+    local mag = seB:CreateTexture(nil, "OVERLAY")
+    mag:SetTexture("Interface\\Common\\UI-Searchbox-Icon"); mag:SetSize(14, 14); mag:SetPoint("CENTER", 0, -1)
+    seB.tooltip = Tr("Search an item and see how its price moved.")
     rtB.tooltip = Tr("The crafts worth doing right now, by profession.")
 
+    -- Characters is opened from Settings (button at the top right), not a tab of its own.
     local tabDefs = {
         { "bilan", "Overview" }, { "lists", "Lists" }, { "market", "Market" }, { "stock", "Stock" }, { "tx", "History" },
-        { "chars", "Characters" }, { "settings", "Settings" },
+        { "settings", "Settings" },
     }
-    local x = 226
     for _, d in ipairs(tabDefs) do
         local t = T.Tab(header, Tr(d[2]), function() ShowPage(d[1]) end)
-        t:SetPoint("BOTTOMLEFT", x, 0)
-        x = x + t:GetWidth()
         if d[3] then t.disabled = true; t.tooltip = d[3]; t:SetSelected(false) end
         tabs[d[1]] = t
     end
+    -- Tabs of the modules turned off in Settings are left out, without a gap.
+    function UI.LayoutTabs()
+        local x = 226
+        for _, d in ipairs(tabDefs) do
+            local t = tabs[d[1]]
+            local on = UI.ModuleOn(d[1])
+            t:SetShown(on)
+            t:ClearAllPoints()
+            if on then t:SetPoint("BOTTOMLEFT", x, 0); x = x + t:GetWidth() end
+        end
+    end
+    UI.LayoutTabs()
 
     local content = CreateFrame("Frame", nil, frame)
     content:SetPoint("TOPLEFT", PAD, -56 - PAD)
@@ -734,10 +789,15 @@ ns.On("LEDGER_CHANGED", function()
 end)
 
 function UI.Current() return current end
+UI._tabs = tabs -- for tests
 
 function UI.Toggle(page)
     if not frame then Build() end
     if frame:IsShown() and not page then frame:Hide(); return end
+    if page and not UI.ModuleOn(page) then
+        ns.Print((Tr("the %s tab is turned off: Settings › Modules turns it back on.")):format(Tr(MODULE_LABEL[page] or page)))
+        page = "settings"
+    end
     frame:Show()
     ShowPage(page or current or "bilan")
 end
@@ -804,23 +864,25 @@ function UI.Menu(anchor)
             { "Today (profitable crafts)", function() ns.Today.Toggle() end },
             { "Disenchant", function() ns.Destroy.Toggle() end },
             { "Transactions", function() UI.Toggle("tx") end },
-            { "Lists (watch, buy, farm)", function() UI.Toggle("lists") end },
-            { "Market (what sells)", function() UI.Toggle("market") end },
+            { "Lists (watch, buy, farm)", function() UI.Toggle("lists") end, module = "lists" },
+            { "Market (what sells)", function() UI.Toggle("market") end, module = "market" },
+            { "Stock (everything you own)", function() UI.Toggle("stock") end, module = "stock" },
             { "Test report", function() ns.Report.Show(30) end },
             { "Characters", function() UI.Toggle("chars") end },
             { "Settings", function() UI.Toggle("settings") end },
             { "Setup guide", function() ns.Setup.Show() end },
         }
-        menu:SetSize(220, 16 + #entries * 28)
+        menu.btns = {}
         for i, e in ipairs(entries) do
             local b = CreateFrame("Button", nil, menu)
             b:SetHeight(26)
-            b:SetPoint("TOPLEFT", 8, -8 - (i - 1) * 28); b:SetPoint("TOPRIGHT", -8, -8 - (i - 1) * 28)
+            b.module = e.module
             local hl = T.Rounded(b, { 1, 1, 1, 0 }, 6, "BACKGROUND")
             local t = T.Text(b, 12, { text = Tr(e[1]) }); t:SetPoint("LEFT", 10, 0)
             b:SetScript("OnEnter", function() hl:SetColor({ C.gold[1], C.gold[2], C.gold[3], 0.18 }) end)
             b:SetScript("OnLeave", function() hl:SetColor({ 1, 1, 1, 0 }) end)
             b:SetScript("OnClick", function() menu:Hide(); e[2]() end)
+            menu.btns[i] = b
         end
         -- Closes once the mouse has left it for a moment.
         local away = 0
@@ -830,6 +892,18 @@ function UI.Menu(anchor)
         end)
         ns.Theme.CloseOnEscape(_G["ImpotPointGouvMenu"])
     end
+    -- Entries of the modules turned off are left out.
+    local n = 0
+    for _, b in ipairs(menu.btns) do
+        local on = not b.module or UI.ModuleOn(b.module)
+        b:SetShown(on)
+        if on then
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", 8, -8 - n * 28); b:SetPoint("TOPRIGHT", -8, -8 - n * 28)
+            n = n + 1
+        end
+    end
+    menu:SetSize(220, 16 + n * 28)
     menu:ClearAllPoints()
     menu:SetPoint("TOPRIGHT", anchor or UIParent, anchor and "BOTTOMLEFT" or "CENTER", 0, 0)
     menu:Show()
@@ -841,6 +915,8 @@ SlashCmdList.IMPOTPOINTGOUV = function(msg)
     msg = (msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
     local itemArg = msg:match("^item%s+(.+)$")
     if itemArg or msg == "item" then ns.History.Command(itemArg); return end
+    local searchArg = msg:match("^search%s+(.+)$")
+    if searchArg or msg == "search" then ns.History.Command(searchArg); return end
     if msg == "tx" or msg == "transactions" then UI.Toggle("tx")
     elseif msg == "persos" or msg == "chars" then UI.Toggle("chars")
     elseif msg == "vendor" then

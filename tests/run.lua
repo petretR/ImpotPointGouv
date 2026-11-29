@@ -73,10 +73,38 @@ end)
 
 Check("every main tab opens", function()
     ns.db.settings.marketFilter = "raw" -- the Market tab opens on its Farm view
+    local saved = ns.db.settings.modules
+    ns.db.settings.modules = { lists = true, market = true, stock = true }
     for _, tab in ipairs({ "bilan", "lists", "market", "stock", "tx", "chars", "settings" }) do
         ns.UI.Toggle(tab)
         Assert(ns.UI.Current() == tab, "tab " .. tab .. " did not open")
     end
+    ns.db.settings.modules = saved
+end)
+
+Check("modules: tabs turned off in Settings are hidden, Characters opens from Settings", function()
+    local UI = ns.UI
+    local saved = ns.db.settings.modules
+    ns.db.settings.modules = nil
+    Assert(UI.ModuleOn("lists") and UI.ModuleOn("market") and not UI.ModuleOn("stock"), "defaults: Lists and Market on, Stock off")
+    Assert(UI.ModuleOn("bilan") and UI.ModuleOn("settings"), "fixed tabs are always on")
+    UI.Toggle("bilan")
+    UI.LayoutTabs()
+    local tabs = UI._tabs
+    Assert(not tabs.stock:IsShown() and tabs.lists:IsShown(), "Stock tab hidden by default")
+    Assert(tabs.chars == nil, "Characters is no longer a tab")
+    UI.Toggle("stock")
+    Assert(UI.Current() == "settings", "a turned-off tab opens Settings instead")
+    UI.SetModule("stock", true)
+    Assert(tabs.stock:IsShown(), "turning Stock on shows its tab right away")
+    UI.Toggle("stock")
+    Assert(UI.Current() == "stock", "Stock opens once on")
+    UI.SetModule("lists", false)
+    Assert(not tabs.lists:IsShown(), "Lists tab hidden")
+    UI.Toggle("chars")
+    Assert(UI.Current() == "chars" and tabs.settings.selected and not tabs.bilan.selected, "Characters opens, Settings stays the selected tab")
+    ns.db.settings.modules = saved
+    UI.LayoutTabs()
 end)
 
 Check("best route view draws", function()
@@ -915,6 +943,91 @@ Check("vendor list: an item unchecked once is never proposed again", function()
     ns.db.flipBought, ns.db.settings.vendorKeep = nil, nil
     C_Container.UseContainerItem = use
     bags[0] = {}
+end)
+Check("item search: accents ignored, best match first, only priced items, UI opens", function()
+    local SR, realm = ns.Search, ns.Realm()
+    local items, prices = ns.db.items, ns.db.prices
+    ns.db.items = { [790001] = "Thick Leather Ammo Pouch", [790002] = "Thick Leather", [790003] = "Heavy Thick Leather",
+        [790004] = "Écaille de tortue", [790005] = "Thick Leather Gloves" }
+    ns.db.prices = { [realm] = { [790001] = { cur = 1 }, [790002] = { cur = 1 }, [790003] = { cur = 1 }, [790004] = { cur = 1 } } }
+    local hits = SR.Find("thick leather")
+    Assert(#hits == 3, "3 priced matches, got " .. #hits)
+    Assert(hits[1].id == 790002 and hits[2].id == 790001 and hits[3].id == 790003, "exact, then prefix, then word")
+    Assert(SR.Find("ECAILLE")[1].id == 790004 and SR.Find("écaille")[1].id == 790004, "accents and case ignored")
+    Assert(#SR.Find("  ") == 0 and #SR.Find("gloves") == 0, "blank text, unpriced item: nothing")
+    SR.Open(nil, "thick")
+    Assert(_G.ImpotPointGouvSearch and _G.ImpotPointGouvSearch:IsShown(), "search window open")
+    _G.ImpotPointGouvSearch:Hide()
+    ns.db.items, ns.db.prices = items, prices
+end)
+
+Check("lists: favorite recipes only, search box replaces the list", function()
+    local LS, LU = ns.Lists, ns.ListsUI
+    ns.UI.Toggle("lists")
+    LU.select = "all_cook"
+    local cook = LS.Get("all_cook")
+    Assert(cook and cook.favorable and #cook.recipes > 1, "cooking list with recipes")
+    Assert(LS.FavoriteView(cook) == nil, "no favorite: whole list")
+    local a, b = cook.recipes[1], cook.recipes[2]
+    LS.SetFavorite(a.id, true)
+    local v = LS.FavoriteView(cook)
+    Assert(v and #v.recipes == 1 and v.recipes[1] == a, "only the favorite recipe")
+    for _, e in ipairs(v.entries) do Assert(e.kind ~= "product" or e.id == a.id, "another product shown") end
+    ns.UI.Refresh()
+    local page = LU._page
+    Assert(page.list.favorites == 1, "Cooking shows the favorites view")
+    page.favOnly = false; ns.UI.Refresh()
+    Assert(page.list == cook, "every recipe when the pill is off")
+    page.favOnly = true
+    LS.SetFavorite(a.id, false)
+    Assert(not LS.IsFavorite(a.id), "removed")
+    -- Search: matches in the lists, then priced items.
+    local name = ns.Prices.HasName(b.id)
+    if name then
+        page.query = name; ns.UI.Refresh()
+        Assert(page.list.search and #page.list.entries >= 1, "search finds the recipe's product")
+        page.query = nil; ns.UI.Refresh()
+    end
+end)
+Check("looted coins after a mailbox whose close event never came are loot, not mail", function()
+    local L = ns.Ledger
+    L.OnMoney()
+    local n0 = #ns.db.tx
+    Fire("MAIL_SHOW")                                  -- no MAIL_CLOSED afterwards
+    Fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 17)
+    RunTimers(3)
+    Fire("LOOT_OPENED")
+    money = money + 412; L.OnMoney()
+    Fire("LOOT_CLOSED"); RunTimers(3)
+    local a = ns.db.tx[n0 + 1]
+    Assert(a and a.k == "loot" and a.a == 412, "coins filed as " .. tostring(a and a.k))
+    -- Still stuck in a mail context: the coin message fixes it.
+    Fire("MAIL_SHOW")
+    money = money + 300; L.OnMoney()
+    Fire("CHAT_MSG_MONEY", "You loot 3 Silver")
+    local b = ns.db.tx[n0 + 2]
+    Assert(b and b.k == "loot", "coin message did not retag the guessed mail: " .. tostring(b and b.k))
+    Fire("MAIL_CLOSED"); RunTimers(3)
+end)
+Check("mail Send tab: gold on each character, richest first, click sets the recipient", function()
+    local chars = ns.db.chars
+    local me = ns.Ledger.CharKey()
+    ns.db.chars = { [me] = chars[me] or { name = "Me" }, ["Player-9"] = { name = "Rich", money = 5000000, lastSeen = time() - 7200 },
+        ["Player-8"] = { name = "Poor", money = 300 } }
+    ns.db.settings.mailOverlay = true
+    Fire("MAIL_SHOW"); RunTimers(1)
+    ns.Mail.ShowOverlay(); ns.Mail.SetTab("send"); ns.Mail.DrawSend(); RunTimers(1)
+    local p = rawget(_G.ImpotPointGouvMailFrame, "send")
+    local rows = ns.Mail.GoldRows()
+    Assert(#rows == 3 and rows[1].name == "Rich" and rows[#rows].money <= rows[#rows - 1].money, "sorted by gold")
+    Assert(p.goldRows[1]:IsShown() and p.goldRows[1].name_ == "Rich", "richest on the first row")
+    local sent
+    rawset(p.to, "SetText", function(_, t) sent = t end)
+    p.goldRows[1]:GetScript("OnClick")(p.goldRows[1])
+    rawset(p.to, "SetText", nil)
+    Assert(sent == "Rich", "click sets the recipient")
+    Fire("MAIL_CLOSED")
+    ns.db.chars = chars
 end)
 
 

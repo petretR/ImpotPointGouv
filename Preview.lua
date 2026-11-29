@@ -56,6 +56,8 @@ local function Build()
         win.offset = math.max(0, math.min(math.max(0, #(win.data or {}) - ROWS), win.offset - d))
         PV.Draw()
     end)
+    T.ScrollBar(win, { top = 54, bottom = 56, right = 1, total = function() return #(win.data or {}) end, visible = function() return ROWS end,
+        get = function() return win.offset end, set = function(v) win.offset = v; PV.Draw() end })
     win.total = T.Text(win, 12, { color = C.text }); win.total:SetPoint("BOTTOMLEFT", 16, 22)
     win.ok = T.Button(win, Tr("Confirm"), 150, 32, function()
         local chosen = {}
