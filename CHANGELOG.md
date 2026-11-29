@@ -6,6 +6,7 @@ Every pull request adds its lines under **Unreleased**; a release pull request t
 ## [Unreleased]
 
 ### Added
+- Mailbox, Send tab: "Gold on your characters" shows how much gold each of your characters has (as of their last login), richest first, with the total. Click one to send to it. The window is a little taller and shows more bag items.
 - Scroll bars on every scrolling list (Lists and its menu, Market, History, the craft advisor, the queue, the mailbox and its Send tab, Disenchant, the vendor list): they show where you are, drag the bar or click the track to jump.
 - Settings: Master Chef rank (WoW Forever Legacy talent, 0 to 5). Cooking margins, Queue profitable and the Cooking leveling route count its extra results on average (+10 % per rank).
 - Mail: rules, like TSM's mailing operations. A rule sends a kind of item (Leather, Herb, Food & Drink, Flask… the game's item types), the items you crafted, one of your lists or one item to one of your characters, keeping a number on the sender. In the Send tab, "By rules" selects everything that matches for the recipient with the most items; check and Send. "Rules…" opens the editor (first matching rule wins, a character never mails itself).
