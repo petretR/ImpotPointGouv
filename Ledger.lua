@@ -219,6 +219,8 @@ local function Active(name) return (ctx[name] or 0) >= GetTime() end
 local function Classify(delta)
     local e = TakePending(delta)
     if e then return e.k, e.info end
+    -- Loot first: a loot window is open (or coins were just looted), whatever else the game still thinks is open.
+    if Active("loot") and delta > 0 then return "loot" end
     if Active("merchant") then
         if delta > 0 then return "vendor_sell" end
         if InRepairMode and InRepairMode() then return "repair" end
@@ -237,7 +239,9 @@ L._Classify = Classify -- for tests
 
 -- Reclassifies a very recent "Other" operation when the info arrives after the money.
 local function Retag(k, amount)
-    if lastTx and lastTx.k == "other" and lastTxTime and GetTime() - lastTxTime <= 2
+    -- Coins just looted can also undo a "mail" guessed from a mailbox context only (no mail behind it).
+    local guessed = lastTx and (lastTx.k == "other" or (k == "loot" and lastTx.k == "mail" and not lastTx.who and not lastTx.i))
+    if guessed and lastTxTime and GetTime() - lastTxTime <= 2
         and (not amount or lastTx.a == amount) then
         lastTx.k = k
         ns.Fire("LEDGER_CHANGED")
@@ -378,6 +382,9 @@ Register("ADDON_LOADED")
 Register("PLAYER_ENTERING_WORLD")
 Register("PLAYER_MONEY")
 Register("CHAT_MSG_MONEY")
+-- Retail client: closing a mailbox, vendor, etc. also goes through the interaction manager. When MAIL_CLOSED
+-- does not come, the context stayed open and every looted coin was filed as mail.
+Register("PLAYER_INTERACTION_MANAGER_FRAME_HIDE")
 Register("QUEST_TURNED_IN")
 Register("NEW_AUCTION_UPDATE")
 Register("PLAYER_LOGOUT")
@@ -479,6 +486,11 @@ frame:SetScript("OnEvent", function(_, event, ...)
     elseif event == "CHAT_MSG_MONEY" then
         ctx.loot = math.max(ctx.loot or 0, GetTime() + 1.5)
         Retag("loot")
+    elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
+        -- An interaction window closed: end every context still open, 2 s grace like their own close events.
+        for k, until_ in pairs(ctx) do
+            if until_ == math.huge and k ~= "loot" then ctx[k] = GetTime() + 2 end
+        end
     elseif event == "QUEST_TURNED_IN" then
         local _, _, money = ...
         if money and money > 0 then

@@ -355,9 +355,12 @@ function LU.BuildPage(page)
     end
     side:EnableMouseWheel(true)
     side:SetScript("OnMouseWheel", function(_, d)
-        page.sideOffset = math.max(0, math.min(math.max(0, #(page.sideItems or {}) - 1), page.sideOffset - d))
+        page.sideOffset = math.max(0, math.min(math.max(0, #(page.sideItems or {}) - (page.sideShown or 1)), page.sideOffset - d))
         page:DrawSide()
     end)
+    T.ScrollBar(side, { right = 0, total = function() return #(page.sideItems or {}) end,
+        visible = function() return page.sideShown or #(page.sideItems or {}) end,
+        get = function() return page.sideOffset end, set = function(v) page.sideOffset = v; page:DrawSide() end })
     page.side = side
     page.HEAD_H, page.ITEM_H = HEAD_H, ITEM_H
 
@@ -749,6 +752,8 @@ function LU.BuildPage(page)
         page.offset = math.max(0, math.min(math.max(0, #(page.data or {}) - ROWS), page.offset - d * 3))
         page:Draw()
     end)
+    T.ScrollBar(list, { top = 34, total = function() return #(page.data or {}) end, visible = function() return ROWS end,
+        get = function() return page.offset end, set = function(v) page.offset = v; page:Draw() end })
 
     -- ---------------------------------------------------------- drawing
     function page:DrawSide()
@@ -792,6 +797,9 @@ function LU.BuildPage(page)
                 b:Hide()
             end
         end
+        local shown = 0
+        for _, b in ipairs(self.sideBtns) do if b:IsShown() then shown = shown + 1 end end
+        self.sideShown = shown
     end
 
     function page:Draw()
