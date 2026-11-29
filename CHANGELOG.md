@@ -6,6 +6,7 @@ Every pull request adds its lines under **Unreleased**; a release pull request t
 ## [Unreleased]
 
 ### Added
+- Item search: the magnifier in the window header (or `/ipg search`) finds any item with a price on your realm as you type, accents ignored, with its price and 7-day change. Enter or click opens its price history; shift-click an item to search it.
 - Mailbox, Send tab: "Gold on your characters" shows how much gold each of your characters has (as of their last login), richest first, with the total. Click one to send to it. The window is a little taller and shows more bag items.
 - Scroll bars on every scrolling list (Lists and its menu, Market, History, the craft advisor, the queue, the mailbox and its Send tab, Disenchant, the vendor list): they show where you are, drag the bar or click the track to jump.
 - Settings: Master Chef rank (WoW Forever Legacy talent, 0 to 5). Cooking margins, Queue profitable and the Cooking leveling route count its extra results on average (+10 % per rank).

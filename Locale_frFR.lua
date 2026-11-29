@@ -109,6 +109,7 @@ ns.AddLocale("frFR", {
     ["Routine opens by itself"] = "La Routine s'ouvre toute seule",
     ["Routine"] = "Routine",
     ["Sales"] = "Ventes",
+    ["Search an item and see how its price moved."] = "Chercher un objet et voir l'évolution de son prix.",
     ["Selling at the AH"] = "Vente à l'HV",
     ["Settings"] = "Réglages",
     ["Setup guide"] = "Guide de configuration",
@@ -773,7 +774,6 @@ ns.AddLocale("frFR", {
     ["stable"] = "stable",
     ["Units gone"] = "Unités parties",
     ["Units listed"] = "Unités ajoutées",
-    ["usage: /ipg item <item link, id or name>"] = "usage : /ipg item <lien, id ou nom de l'objet>",
     ["Usual "] = "Habituel ",
     ["usual range "] = "fourchette habituelle ",
     ["vendor price"] = "prix marchand",
@@ -786,4 +786,22 @@ ns.AddLocale("frFR", {
     ["Week of %s"] = "Semaine du %s",
     ["Within 10% of the lowest"] = "À moins de 10 % du moins cher",
     ["~%s sold/day"] = "~%s vendus/jour",
+
+    -- Search.lua
+    ["Item name, or shift-click an item"] = "Nom de l'objet, ou maj-clic sur un objet",
+    ["No item with a price matches. Prices come from your AH scans."] = "Aucun objet avec un prix ne correspond. Les prix viennent de tes scans HV.",
+
+    -- Unused
+    ["  |cffed5c52%d%% above usual!|r"] = "  |cffed5c52%d%% au-dessus de l'habituel !|r",
+    ["  |cffed5c52above your max %s: not profitable anymore!|r"] = "  |cffed5c52au-dessus de ton max %s : plus rentable !|r",
+    ["Listed below what a vendor pays for them: buy, then sell at any vendor. Risk-free while the price holds."] = "En vente sous ce que paie un marchand : achète, puis revends à n'importe quel marchand. Sans risque tant que le prix tient.",
+    ["Max items per post (gear, bags)"] = "Objets max par mise en vente (équipement, sacs)",
+    ["Medium"] = "Moyenne",
+    ["Raw materials (cloth, leather, ore, meat & fish, herbs, elemental, enchanting): what is worth farming."] = "Matières premières (tissu, cuir, minerai, viande et poisson, herbes, élémentaire, enchantement) : ce qui vaut la peine d'être farmé.",
+    ["Scans the whole auction house (prices of everything + Market tab). The game allows it every 15 minutes: in between, it scans only your professions' reagents and crafts."] = "Scanne tout l'hôtel des ventes (prix de tout + onglet Marché). Le jeu l'autorise toutes les 15 minutes : entre deux, seuls les composants et crafts de tes métiers sont scannés.",
+    ["Short"] = "Courte",
+    ["sold %d/%d"] = "vendu %d/%d",
+    ["Stock target: starts at 2 (gear: 1), +2 when it sells, ×2 when everything sells within an hour, −2 when it doesn't. Capped by your budget."] = "Stock visé : commence à 2 (équipement : 1), +2 quand ça se vend, ×2 quand tout part en moins d'une heure, −2 quand ça ne se vend pas. Limité par ton budget.",
+    ["The game requires one click per search: click Continue."] = "Le jeu exige un clic par recherche : clique sur Continuer.",
+    ["usage: /ipg item <item link, id or name>"] = "usage : /ipg item <lien, id ou nom de l'objet>",
 })
