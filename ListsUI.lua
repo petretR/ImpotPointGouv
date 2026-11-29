@@ -238,6 +238,32 @@ local function AddToListMenu(id)
     return entries
 end
 
+-- Search results as a list: the items of your lists whose name matches, then any other item with a price.
+function LU.SearchList(q)
+    local fold = (ns.Search and ns.Search.Fold) or string.lower
+    local fq = fold(q)
+    local seen, entries = {}, {}
+    for _, g in ipairs(LS.Groups()) do
+        for _, l in ipairs(g.lists) do
+            if not l.leveling then
+                for _, e in ipairs(l.entries or {}) do
+                    if not seen[e.id] then
+                        local n = P.HasName(e.id)
+                        if n and fold(n):find(fq, 1, true) then seen[e.id] = true; entries[#entries + 1] = e end
+                    end
+                end
+            end
+        end
+    end
+    if ns.Search then
+        for _, h in ipairs(ns.Search.Find(q, 80)) do
+            if not seen[h.id] then seen[h.id] = true; entries[#entries + 1] = { id = h.id, kind = "mat", roles = {}, uses = 0 } end
+        end
+    end
+    return { key = "search", title = q, entries = entries, recipes = {}, byId = {}, noRoles = true, search = true,
+        info = Tr("Items of your lists whose name matches, then any other item with a price on your realm.") }
+end
+
 -- ------------------------------------------------------------ page
 function LU.BuildPage(page)
     LU._page = page
@@ -252,6 +278,32 @@ function LU.BuildPage(page)
     side:SetPoint("TOPLEFT", 0, 0); side:SetPoint("BOTTOMLEFT", 0, 0); side:SetWidth(SIDE_W)
     T.Surface(side, C.surface, 10)
     page.sideBtns = {}
+    -- Search: any item, in your lists or with a price on your realm; the results replace the list on the right.
+    local sb = CreateFrame("EditBox", nil, side)
+    sb:SetPoint("TOPLEFT", 8, -8); sb:SetPoint("TOPRIGHT", -8, -8); sb:SetHeight(26)
+    sb:SetAutoFocus(false); sb:SetFontObject(ChatFontNormal); sb:SetTextInsets(26, 22, 0, 0)
+    T.Surface(sb, C.surface2, 6)
+    local mag = sb:CreateTexture(nil, "OVERLAY")
+    mag:SetTexture("Interface\\Common\\UI-Searchbox-Icon"); mag:SetSize(13, 13); mag:SetPoint("LEFT", 8, -1)
+    mag:SetVertexColor(0.7, 0.7, 0.7)
+    sb.hint = T.Text(sb, 12, { color = C.faint, text = Tr("Search an item") }); sb.hint:SetPoint("LEFT", 26, 0)
+    sb.clear = CreateFrame("Button", nil, sb); sb.clear:SetSize(18, 18); sb.clear:SetPoint("RIGHT", -4, 0)
+    sb.clear.t = T.Text(sb.clear, 14, { color = C.muted, justify = "CENTER", text = "×" }); sb.clear.t:SetPoint("CENTER", 0, 1)
+    sb.clear:SetScript("OnClick", function() sb:SetText(""); sb:ClearFocus() end)
+    sb.clear:Hide()
+    local pending
+    sb:SetScript("OnTextChanged", function(self)
+        local q = (self:GetText() or ""):gsub("^%s+", ""):gsub("%s+$", "")
+        self.hint:SetShown((self:GetText() or "") == ""); self.clear:SetShown(q ~= "")
+        page.query = q ~= "" and q or nil
+        page.offset = 0
+        -- Typing fast: one refresh when the keys stop.
+        if pending then pending:Cancel() end
+        pending = C_Timer.NewTimer(0.15, function() pending = nil; page:Refresh() end)
+    end)
+    sb:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
+    sb:SetScript("OnEnterPressed", sb.ClearFocus)
+    page.searchBox = sb
     page.collapsed = ns.db.settings.listCollapsed or { level = true, prebis = true, cd = true }
     ns.db.settings.listCollapsed = page.collapsed
     local SIDE_ROWS = 22
@@ -296,6 +348,7 @@ function LU.BuildPage(page)
             end
             LU.select = it.list.key; ns.db.settings.listSelect = it.list.key
             page.offset = 0
+            if page.query then page.searchBox:SetText(""); page.searchBox:ClearFocus(); page.query = nil end
             page:Refresh()
         end)
         page.sideBtns[i] = b
@@ -322,13 +375,13 @@ function LU.BuildPage(page)
         local sc = P.Scanning and P.Scanning()
         if sc then P.ScanIds(nil) ; return end
         if not AHOpen() then LU.Msg(Tr("Open the auction house to scan this list.")); return end
-        local l = LS.Get(LU.select)
+        local l = page.list or LS.Get(LU.select)
         if l then P.ScanIds(LS.IdsOf(l), l.title) end
     end, "primary")
     page.scan:SetPoint("TOPRIGHT", 0, 0)
     page.scan.tooltip = Tr("Checks the live price and quantity of every item in this list (a few seconds per 20 items). Each scan builds the price history: usual price, volatility, sales.")
     page.export = T.Button(main, Tr("→ Auctionator"), 112, 26, function()
-        local l = LS.Get(LU.select)
+        local l = page.list or LS.Get(LU.select)
         if not l then return end
         local ok, n = LS.ExportAuctionator(l)
         LU.Msg(ok and ((Tr("Auctionator shopping list \"IPG - %s\" created (%d items). Buy from the Buy buttons here: they stop at your limit.")):format(l.title, n)) or n)
@@ -368,6 +421,12 @@ function LU.BuildPage(page)
         fprev = b
         page.foodBtns[f[1]] = b
     end
+    -- Cooking and Alchemy: your favorite recipes only, or every recipe.
+    page.favOnly = ns.db.settings.listFavOnly ~= false
+    page.favBtn = T.Button(main, "", 120, 22, function()
+        page.favOnly = not page.favOnly; ns.db.settings.listFavOnly = page.favOnly; page.offset = 0; page:Refresh()
+    end, "pill")
+    page.favBtn:SetPoint("TOPRIGHT", 0, fy)
     -- View: by recipe (product / enchant then its materials) or flat list.
     page.view = ns.db.settings.listView or "recipe"
     page.viewBtns = {}
@@ -665,6 +724,12 @@ function LU.BuildPage(page)
             end
             if button == "RightButton" then
                 local entries = AddToListMenu(self.row.id)
+                local shown = page.list
+                if shown and shown.favorable and not page.query and self.row.e and self.row.e.kind == "product" then
+                    local id, on = self.row.id, LS.IsFavorite(self.row.id)
+                    table.insert(entries, 1, { on and Tr("★ Remove from favorites") or Tr("★ Add to favorites"), function()
+                        LS.SetFavorite(id, not on); page:Refresh() end, color = C.gold })
+                end
                 local l = LS.Get(LU.select)
                 if l and l.custom then
                     local idx, id = l.custom, self.row.id
@@ -693,7 +758,7 @@ function LU.BuildPage(page)
     -- ---------------------------------------------------------- drawing
     function page:DrawSide()
         local items = self.sideItems or {}
-        local y = -8
+        local y = -42
         local sh = self.side:GetHeight()
         if not sh or sh < 100 then sh = 500 end
         local maxY = -sh + 8
@@ -719,7 +784,7 @@ function LU.BuildPage(page)
                     b.t:SetText(Tr("+ New list")); T.SetFont(b.t, 12, false); b.t:SetTextColor(unpack(C.gold))
                     b.chev:Hide(); b.badge:SetText(""); b.hl:SetColor({ 1, 1, 1, 0 })
                 else
-                    local sel = it.list.key == LU.select
+                    local sel = it.list.key == LU.select and not self.query
                     b.t:SetPoint("LEFT", 22, 0)
                     b.t:SetText(Tr(it.list.title)); T.SetFont(b.t, 12, sel); b.t:SetTextColor(unpack(sel and C.text or C.muted))
                     b.chev:Hide()
@@ -777,6 +842,7 @@ function LU.BuildPage(page)
                 local function Build(n)
                     if n ~= "" and (row.head or (not row.depth and e.kind == "product")) then n = "|cffe0a83d" .. n .. "|r" end
                     if row.depth and row.qty then n = "|cff8a877f" .. LS.FmtQty(row.qty) .. "×|r " .. n end
+                    if not row.depth and self.list and self.list.favorable and LS.IsFavorite(id) then n = "|cffe0a83d★|r " .. n end
                     return n
                 end
                 r.name:SetText(Build((row.head and row.rec and row.rec.cd) and Tr(row.rec.name) or ns.Prices.Name(id)))
@@ -876,10 +942,26 @@ function LU.BuildPage(page)
         self:DrawSide()
 
         local l = LS.Get(LU.select) or LS.Get("consum")
-        self.list = l
         if not l then return end
         LU.select = l.key
-        self.title:SetText(Tr(l.title))
+        local fav = LS.FavoriteView(l)
+        if self.query then
+            l = LU.SearchList(self.query)
+        elseif fav and self.favOnly then
+            l = fav
+        end
+        self.list = l
+        local favorable = l.favorable and not self.query
+        self.favBtn:SetShown(favorable and true or false)
+        if favorable then
+            local n = fav and fav.favorites or 0
+            self.favBtn.text:SetText(n > 0 and (Tr("★ Favorites (%d)")):format(n) or Tr("★ Favorites"))
+            self.favBtn:SetSelected(self.favOnly and n > 0)
+            self.favBtn:SetDisabled(n == 0)
+            self.favBtn.tooltip = n > 0 and Tr("Show only your favorite recipes and their materials. Click again to see every recipe.")
+                or Tr("No favorite yet: right-click a recipe here, or star it in the game's profession window.")
+        end
+        self.title:SetText(self.query and (Tr("Search: %s")):format(self.query) or Tr(l.title))
         -- Roles: only for what depends on specs (consumables, enchants, pre-BiS).
         local showRoles = not (l.leveling or l.custom or l.cd or l.noRoles)
         local showKinds = not (l.leveling or l.custom) and #l.recipes > 0
@@ -930,7 +1012,7 @@ function LU.BuildPage(page)
             else h:SetPoint("TOP" .. pos[1], pos[2], -9); h:SetJustifyH(pos[1]) end
         end
         self.listFrame:ClearAllPoints()
-        self.listFrame:SetPoint("TOPLEFT", 0, (showRoles or isCook or l.leveling) and -74 or -44)
+        self.listFrame:SetPoint("TOPLEFT", 0, (showRoles or isCook or l.leveling or favorable) and -74 or -44)
         self.listFrame:SetPoint("BOTTOMRIGHT", 0, 0)
 
         -- filtered and sorted rows: deals, then products, then demand

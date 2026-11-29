@@ -6,6 +6,9 @@ Every pull request adds its lines under **Unreleased**; a release pull request t
 ## [Unreleased]
 
 ### Added
+- Lists: favorite recipes. Right-click a recipe in Cooking or Alchemy, "★ Add to favorites" (recipes starred in the game's profession window count too). These lists then show only your favorites and their materials; the "★ Favorites" pill shows every recipe again.
+- Lists: a search box at the top of the left menu. The results replace the list: items of your lists whose name matches, then any other item with a price on your realm (accents ignored).
+- Item search: the magnifier in the window header (or `/ipg search`) finds any item with a price on your realm as you type, accents ignored, with its price and 7-day change. Enter or click opens its price history; shift-click an item to search it.
 - Item search: the magnifier in the window header (or `/ipg search`) finds any item with a price on your realm as you type, accents ignored, with its price and 7-day change. Enter or click opens its price history; shift-click an item to search it.
 - Mailbox, Send tab: "Gold on your characters" shows how much gold each of your characters has (as of their last login), richest first, with the total. Click one to send to it. The window is a little taller and shows more bag items.
 - Scroll bars on every scrolling list (Lists and its menu, Market, History, the craft advisor, the queue, the mailbox and its Send tab, Disenchant, the vendor list): they show where you are, drag the bar or click the track to jump.

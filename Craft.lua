@@ -97,6 +97,7 @@ local Modern = {
                     end
                 end
                 rec.enchant = rec.pid == nil
+                rec.fav = info.favorite and true or nil
                 out[#out + 1] = rec
             end
         end
@@ -200,7 +201,11 @@ local function ReadRecipes()
     end
     if api.Read then
         for _, rec in ipairs(api.Read()) do
-            if own then StoreRecipe(store, rec, me); seen[rec.name] = true end
+            if own then
+                StoreRecipe(store, rec, me); seen[rec.name] = true
+                -- A recipe starred in the game's profession window becomes a favorite in Lists too.
+                if rec.fav and rec.pid and ns.Lists and ns.Lists.SetFavorite then ns.Lists.SetFavorite(rec.pid, true) end
+            end
             recipes[#recipes + 1] = rec
         end
         Prune()

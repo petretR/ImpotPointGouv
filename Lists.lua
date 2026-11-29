@@ -459,6 +459,7 @@ function LS.Build()
     local function ProfList(key, title, info, code)
         local l = NewList(key, title, info)
         l.noRoles = true
+        l.favorable = true -- shows your favorite recipes only, when you have some
         local spells = {}
         for spell, t in pairs(D.allRecipes or {}) do
             if t[2] == code and t[1] ~= 0 then spells[#spells + 1] = spell end
@@ -575,6 +576,33 @@ function LS.Groups()
     return LS.groups
 end
 function LS.Get(key) LS.Groups(); return LS.byKey[key] end
+
+-- Favorite recipes (by product item), account-wide: star them with a right-click in Lists, or in the game's
+-- profession window (read when it opens). Cooking and Alchemy then show only them.
+function LS.IsFavorite(id) return id and ns.db.favorites and ns.db.favorites[id] and true or false end
+function LS.SetFavorite(id, on)
+    if not id then return end
+    ns.db.favorites = ns.db.favorites or {}
+    ns.db.favorites[id] = on and true or nil
+end
+-- The list limited to your favorite recipes and their materials, or nil when none of its recipes is a favorite.
+function LS.FavoriteView(l)
+    if not (l and l.favorable) then return nil end
+    local recipes, mats = {}, {}
+    for _, rec in ipairs(l.recipes or {}) do
+        if LS.IsFavorite(rec.id) then
+            recipes[#recipes + 1] = rec
+            for _, m in ipairs(rec.mats or {}) do mats[m[1]] = true end
+        end
+    end
+    if #recipes == 0 then return nil end
+    local entries = {}
+    for _, e in ipairs(l.entries) do
+        if (e.kind == "product" and LS.IsFavorite(e.id)) or (e.kind ~= "product" and mats[e.id]) then entries[#entries + 1] = e end
+    end
+    local v = setmetatable({ recipes = recipes, entries = entries, favorites = #recipes }, { __index = l })
+    return v
+end
 
 -- ------------------------------------------------------------ custom lists
 function LS.NewCustom(name)
