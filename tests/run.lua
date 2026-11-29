@@ -73,10 +73,38 @@ end)
 
 Check("every main tab opens", function()
     ns.db.settings.marketFilter = "raw" -- the Market tab opens on its Farm view
+    local saved = ns.db.settings.modules
+    ns.db.settings.modules = { lists = true, market = true, stock = true }
     for _, tab in ipairs({ "bilan", "lists", "market", "stock", "tx", "chars", "settings" }) do
         ns.UI.Toggle(tab)
         Assert(ns.UI.Current() == tab, "tab " .. tab .. " did not open")
     end
+    ns.db.settings.modules = saved
+end)
+
+Check("modules: tabs turned off in Settings are hidden, Characters opens from Settings", function()
+    local UI = ns.UI
+    local saved = ns.db.settings.modules
+    ns.db.settings.modules = nil
+    Assert(UI.ModuleOn("lists") and UI.ModuleOn("market") and not UI.ModuleOn("stock"), "defaults: Lists and Market on, Stock off")
+    Assert(UI.ModuleOn("bilan") and UI.ModuleOn("settings"), "fixed tabs are always on")
+    UI.Toggle("bilan")
+    UI.LayoutTabs()
+    local tabs = UI._tabs
+    Assert(not tabs.stock:IsShown() and tabs.lists:IsShown(), "Stock tab hidden by default")
+    Assert(tabs.chars == nil, "Characters is no longer a tab")
+    UI.Toggle("stock")
+    Assert(UI.Current() == "settings", "a turned-off tab opens Settings instead")
+    UI.SetModule("stock", true)
+    Assert(tabs.stock:IsShown(), "turning Stock on shows its tab right away")
+    UI.Toggle("stock")
+    Assert(UI.Current() == "stock", "Stock opens once on")
+    UI.SetModule("lists", false)
+    Assert(not tabs.lists:IsShown(), "Lists tab hidden")
+    UI.Toggle("chars")
+    Assert(UI.Current() == "chars" and tabs.settings.selected and not tabs.bilan.selected, "Characters opens, Settings stays the selected tab")
+    ns.db.settings.modules = saved
+    UI.LayoutTabs()
 end)
 
 Check("best route view draws", function()

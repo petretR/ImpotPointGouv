@@ -219,6 +219,8 @@ local function Build()
         frame.offset = math.max(0, math.min(math.max(0, #items - ROWS), frame.offset - d))
         D.Draw()
     end)
+    T.ScrollBar(list, { total = function() return #items end, visible = function() return ROWS end,
+        get = function() return frame.offset end, set = function(v) frame.offset = v; D.Draw() end })
 
     frame.total = T.Text(frame, 12, { color = C.muted })
     frame.total:SetPoint("TOPLEFT", list, "BOTTOMLEFT", 4, -10)
