@@ -37,6 +37,7 @@ Every pull request adds its lines under **Unreleased**; a release pull request t
 - AH: the Buy reagents, Post and Cancel undercut buttons next to Scan, and the "Selling at the AH" settings that went with them. Buying and posting stay with the AH or Auctionator; the addon keeps the shopping list and the prices. The AH bar shrinks to one compact row: the Scan button and its status line. The "click Scan" reminder is gone: the bar already says how long ago the last full scan was.
 
 ### Fixed
+- Some pills had no label (Market "All" and "AH flip", Cooking "All", "Agility", "Intellect"): the font files are loaded at start and every label is drawn again once in the world and when the window first opens.
 - Mail: an item right-clicked from the bags while the mailbox is open went into the game's hidden send form, where you could not see or remove it. It now shows checked in the Send tab like the others; right-click a row to remove it.
 - AH purchases by buyout were sometimes logged under the wrong item (the last one searched, e.g. the item Auctionator looked up while you posted). The item now comes from the listing you bought.
 - Overview: Top AH sales lists 5 items, so the last one no longer runs into the version number.

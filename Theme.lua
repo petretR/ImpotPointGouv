@@ -27,10 +27,42 @@ local FONT_SEMI = ns.MEDIA .. "fonts\\Inter-SemiBold.ttf"
 T.WHITE, T.CIRCLE = WHITE, CIRCLE
 
 -- ------------------------------------------------------------ text
+-- Every text drawn with our font, to draw it again once the font files are loaded (weak keys: no leak).
+local fonted = setmetatable({}, { __mode = "k" })
 function T.SetFont(fs, size, bold)
     local ok = fs:SetFont(bold and FONT_SEMI or FONT_REG, size, "")
     if ok == false then fs:SetFont(STANDARD_TEXT_FONT, size, "") end
     fs:SetShadowOffset(0, 0)
+    fonted[fs] = { size, bold }
+end
+
+-- A text whose font file was not loaded yet when it was first set can stay blank (some pills had no label).
+-- Load both font files right away, then set the font and the text of every label again once in the world,
+-- and the first time each of our windows opens.
+local preload = UIParent and UIParent.CreateFontString and UIParent:CreateFontString(nil, "BACKGROUND")
+if preload then
+    preload:SetFont(FONT_SEMI, 12, ""); preload:SetText("AaIi"); preload:SetFont(FONT_REG, 12, ""); preload:SetText("AaIi")
+    preload:SetAlpha(0)
+end
+function T.RefreshFonts()
+    for fs, f in pairs(fonted) do
+        local t = fs.GetText and fs:GetText()
+        local ok = fs:SetFont(f[2] and FONT_SEMI or FONT_REG, f[1], "")
+        if ok == false then fs:SetFont(STANDARD_TEXT_FONT, f[1], "") end
+        if t and t ~= "" then fs:SetText(""); fs:SetText(t) end
+    end
+end
+local fontWatch = CreateFrame("Frame")
+fontWatch:RegisterEvent("PLAYER_ENTERING_WORLD")
+fontWatch:SetScript("OnEvent", function(self)
+    self:UnregisterEvent("PLAYER_ENTERING_WORLD")
+    C_Timer.After(1, T.RefreshFonts)
+end)
+-- First time a window is shown: its labels drawn again (frames built before the font was ready).
+function T.RefreshOnFirstShow(f)
+    if not f or not f.HookScript then return end
+    local done
+    f:HookScript("OnShow", function() if not done then done = true; C_Timer.After(0, T.RefreshFonts) end end)
 end
 
 function T.Text(parent, size, opts)

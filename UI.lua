@@ -666,6 +666,7 @@ end
 local function Build()
     frame = CreateFrame("Frame", "ImpotPointGouvFrame", UIParent)
     frame:SetSize(WIDTH, HEIGHT)
+    T.RefreshOnFirstShow(frame)
     frame:SetPoint("CENTER")
     frame:SetFrameStrata("HIGH")
     frame:SetToplevel(true)
