@@ -415,6 +415,7 @@ function LU.BuildPage(page)
 
     -- Right header
     local main = CreateFrame("Frame", nil, page)
+    page.main = main -- for tests
     main:SetPoint("TOPLEFT", SIDE_W + 12, 0); main:SetPoint("BOTTOMRIGHT", 0, 0)
     page.title = T.Text(main, 18, { bold = true }); page.title:SetPoint("TOPLEFT", 0, -2)
     page.sub = T.Text(main, 11, { color = C.muted }); page.sub:SetPoint("TOPLEFT", page.title, "BOTTOMLEFT", 0, -7)
@@ -474,23 +475,45 @@ function LU.BuildPage(page)
     page.enchSlot = ns.db.settings.enchSlot or "all"
     page.enchStat = ns.db.settings.enchStat or "all"
     page.slotBtns, page.statBtns = {}, {}
-    local SW = { all = 40, ["2h"] = 78, boots = 52, bracer = 70, chest = 62, cloak = 48, gloves = 52, offhand = 84, shield = 62, weapon = 52, other = 52 }
-    local TW = { all = 40, str = 66, agi = 60, sta = 66, int = 76, spi = 52, stats = 76, sp = 36, hp = 44, def = 62, misc = 48 }
-    local function FilterRow(defs, widths, btns, y, field, setting)
-        local prevB
+    -- Each row fits the width of the list: the pills shown, sized to their text, then tighter, then a smaller font.
+    local function FitRow(row)
+        local shown = {}
+        for _, b in ipairs(row) do if b:IsShown() then shown[#shown + 1] = b end end
+        local avail = main:GetWidth() or 0
+        for _, step in ipairs({ { 12, 18, 4 }, { 12, 12, 3 }, { 11, 10, 3 }, { 10, 8, 2 } }) do
+            local size, pad, gap = step[1], step[2], step[3]
+            local total = 0
+            for i, b in ipairs(shown) do
+                T.SetFont(b.text, size, true)
+                b:SetWidth(math.max(24, math.floor((b.text:GetStringWidth() or 0) + pad + 0.5)))
+                b:ClearAllPoints()
+                if i == 1 then b:SetPoint("TOPLEFT", 0, row.y) else b:SetPoint("LEFT", shown[i - 1], "RIGHT", gap, 0) end
+                total = total + b:GetWidth() + (i > 1 and gap or 0)
+            end
+            row.width = total
+            if avail <= 0 or total <= avail then return end
+        end
+    end
+    page.FitEnchRows = function()
+        FitRow(page.slotRow); FitRow(page.statRow)
+    end
+    local function FilterRow(defs, btns, y, field, setting)
+        local prevB, row = nil, { y = y }
         local all = { { "all", "All" } }
         for _, d in ipairs(defs) do all[#all + 1] = d end
         for _, d in ipairs(all) do
-            local b = T.Button(main, Tr(d[2]), widths[d[1]] or 56, 22, function()
+            local b = T.Button(main, Tr(d[2]), 24, 22, function()
                 page[field] = d[1]; ns.db.settings[setting] = d[1]; page.offset = 0; page:Refresh()
             end, "pill")
             if prevB then b:SetPoint("LEFT", prevB, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", 0, y) end
             prevB = b
             btns[d[1]] = b
+            row[#row + 1] = b
         end
+        return row
     end
-    FilterRow(LS.ENCH_SLOTS, SW, page.slotBtns, fy, "enchSlot", "enchSlot")
-    FilterRow(LS.ENCH_STATS, TW, page.statBtns, fy - 28, "enchStat", "enchStat")
+    page.slotRow = FilterRow(LS.ENCH_SLOTS, page.slotBtns, fy, "enchSlot", "enchSlot")
+    page.statRow = FilterRow(LS.ENCH_STATS, page.statBtns, fy - 28, "enchStat", "enchStat")
     page.statBtns.stats.tooltip = Tr("Every stat at once (Enchant Chest - Stats).")
     page.statBtns.sp.tooltip = Tr("Spell damage")
     page.statBtns.hp.tooltip = Tr("Healing power")
@@ -1054,7 +1077,7 @@ function LU.BuildPage(page)
         local slot = isEnch and self.enchSlot or "all"
         local stat = isEnch and self.enchStat or "all"
         for k, btn in pairs(self.slotBtns) do btn:SetSelected(k == slot); btn:SetShown(isEnch) end
-        -- Stats with no enchant on the chosen part are greyed out.
+        -- Only the stats the chosen part has (Boots: no Intellect); the others are hidden.
         local statHas = {}
         if isEnch then
             for _, rec in ipairs(l.recipes) do
@@ -1064,9 +1087,9 @@ function LU.BuildPage(page)
             if stat ~= "all" and not statHas[stat] then stat = "all"; self.enchStat = "all"; ns.db.settings.enchStat = "all" end
         end
         for k, btn in pairs(self.statBtns) do
-            btn:SetSelected(k == stat); btn:SetShown(isEnch)
-            btn:SetDisabled(isEnch and k ~= "all" and k ~= stat and not statHas[k] or false)
+            btn:SetSelected(k == stat); btn:SetShown(isEnch and (k == "all" or statHas[k]) or false)
         end
+        if isEnch then self.FitEnchRows() end
         local function RecipeShown(rec)
             return LS.FoodMatch(rec.id, food) and (not isEnch or LS.EnchantMatch(rec, slot, stat))
         end

@@ -1127,7 +1127,11 @@ Check("enchanting: part and stat rows instead of the roles", function()
     end
     Assert(prev < 300, "levels not read")
     page.enchSlot, page.enchStat = "boots", "agi"; ns.UI.Refresh()
-    Assert(page.statBtns.int.disabled, "no Intellect on boots: greyed out")
+    Assert(not page.statBtns.int:IsShown() and page.statBtns.agi:IsShown() and page.statBtns.all:IsShown(), "no Intellect on boots: hidden")
+    -- The rows fit the list's width: tighter pills, then a smaller font.
+    rawset(page.main, "_w", 600); ns.UI.Refresh()
+    Assert(page.slotRow.width <= 600 and page.statRow.width <= 600, "rows wider than the list: " .. page.slotRow.width)
+    rawset(page.main, "_w", nil)
     -- A part without that stat: back to every stat.
     page.enchSlot = "chest"; ns.UI.Refresh()
     Assert(page.enchStat == "all", "stat reset when the part has none")
