@@ -1090,7 +1090,13 @@ Check("enchanting: part and stat rows instead of the roles", function()
     Assert(LU.ShortEffect("Permanently enchant gloves to increase Agility by 15.") == "+15 Agility", "increase X by N")
     Assert(LU.ShortEffect("Permanently enchant boots to give +7 Agility.") == "+7 Agility", "give +N X")
     Assert(LU.ShortEffect("Permanently enchant chest armor so it increases all of your stats by 4.") == "+4 All stats", "all stats")
-    Assert(LU.ShortEffect("Enchante des bottes de façon permanente.") == "Enchante des bottes de façon permanente.", "other wording kept")
+    Assert(LU.ShortEffect("Permanently enchant a cloak to give 3 agility.") == "+3 Agility", "give N x: " .. tostring(LU.ShortEffect("Permanently enchant a cloak to give 3 agility.")))
+    Assert(LU.ShortEffect("Permanently enchant a cloak to give 70 additional armor.") == "+70 Additional armor", "armor")
+    Assert(LU.ShortEffect("Permanently enchant a weapon to add +5 Spirit to it.") == "+5 Spirit", "add +N x to it: " .. tostring(LU.ShortEffect("Permanently enchant a weapon to add +5 Spirit to it.")))
+    Assert(LU.ShortEffect("Enchante une cape de façon permanente pour conférer +3 à l'Agilité.") == "+3 Agilité", "French")
+    local proc = "Permanently enchant a melee weapon to often heal for 75 to 125 and increase Strength by 100 for 15 sec when attacking in melee."
+    Assert(LU.ShortEffect("Permanently enchant boots to increase Agility by 7.") == "+7 Agility", "increase X by N")
+    Assert(LU.ShortEffect(proc) == proc, "a proc is kept as is, not +100 Strength")
     local getDesc = C_Spell.GetSpellDescription
     C_Spell.GetSpellDescription = function() return "Permanently enchant boots to increase Agility by 7." end
     local lines = {}

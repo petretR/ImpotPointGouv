@@ -27,16 +27,37 @@ local function Money(v) return v and ns.FormatMoney(v, { iconSize = 11, short = 
 
 -- ------------------------------------------------------------ sorting by column
 -- Sorts arr by val(element); unknown values (nil) always last, ties broken by tie.
--- Short effect from a spell description: "Permanently enchant gloves to increase Agility by 15." -> "+15 Agility".
--- Wording it does not know (other languages, procs): the description as it is.
+-- Short effect from a spell description, always "+N Stat": "Permanently enchant gloves to increase Agility by 15."
+-- and "Permanently enchant a cloak to give 3 agility." both -> "+15 Agility", "+3 Agility". French wordings too.
+-- No amount in it (Crusader, Fiery Weapon: a proc): the description as it is.
+local EFFECT_PATTERNS = {
+    -- { pattern, index of the amount, index of the stat }
+    { "give an? additional %+?(%d+) (.-)%.?$", 1, 2 }, { "give %+?(%d+) (.-)%.?$", 1, 2 },
+    { "grant %+?(%d+) (.-)%.?$", 1, 2 }, { "adds? %+?(%d+) (.-)%.?$", 1, 2 },
+    { "increases? (.-) by (%d+)", 2, 1 }, { "improves? (.-) by (%d+)", 2, 1 },
+    -- (UTF-8: "à" and "é" are two bytes, so no character classes around them.)
+    { "conférer %+?(%d+) à (.-)%.?$", 1, 2 }, { "confère %+?(%d+) à (.-)%.?$", 1, 2 },
+    { "conférer %+?(%d+) (.-)%.?$", 1, 2 }, { "confère %+?(%d+) (.-)%.?$", 1, 2 },
+    { "augmenter? (.-) de (%d+)", 2, 1 }, { "augmente (.-) de (%d+)", 2, 1 },
+    { "%+(%d+) (.-)%.?$", 1, 2 },
+}
+local function CleanStat(stat)
+    stat = stat:gsub("%.$", ""):gsub(" to an? [%a%- ]+$", ""):gsub(" to the [%a%- ]+$", ""):gsub(" to your [%a%- ]+$", ""):gsub(" to it$", "")
+    stat = stat:gsub("^the wearer's ", ""):gsub("^all of your ", "all "):gsub("^your ", "")
+    stat = stat:gsub("^l'", ""):gsub("^la ", ""):gsub("^le ", ""):gsub("^les ", ""):gsub("^votre ", ""):gsub("^vos ", "")
+    return (stat:gsub("^%l", string.upper))
+end
 function LU.ShortEffect(desc)
     if not desc or desc == "" then return nil end
-    local plus = desc:match("give (%+%d+ [^%.]-)%.") or desc:match("grant (%+%d+ [^%.]-)%.")
-    if plus then return plus end
-    local what, n = desc:match("increase[s]? (.-) by (%d+)")
-    if what then
-        what = what:gsub("^the wearer's ", ""):gsub("^all of your ", "all "):gsub("^your ", "")
-        return "+" .. n .. " " .. what:gsub("^%l", string.upper)
+    -- A proc ("often heal… and increase Strength by 100 for 15 sec"): a "+100 Strength" would be wrong.
+    local lower = desc:lower()
+    if lower:find("%d+ sec") or lower:find("often") or lower:find("chance") or lower:find("souvent") then return desc end
+    for _, p in ipairs(EFFECT_PATTERNS) do
+        local c = { desc:match(p[1]) }
+        if c[1] then
+            local stat = CleanStat(c[p[3]])
+            if stat ~= "" and #stat <= 40 then return "+" .. c[p[2]] .. " " .. stat end
+        end
     end
     return desc
 end
