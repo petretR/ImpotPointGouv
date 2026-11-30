@@ -197,12 +197,12 @@ end
 -- then any recipe seen in a profession window, then the schematic asked from the game), otherwise the data, otherwise 1.
 -- ------------------------------------------------------------ food buffs (Cooking list filter)
 -- Read from the item tooltip ("well fed: +12 Stamina…"), so Forever's own foods work too.
--- Character sheet order.
--- Enchanting filters: the part enchanted (in the order of the game's Enchanting window), then the stat.
-LS.ENCH_SLOTS = { { "2h", "2H Weapon" }, { "boots", "Boots" }, { "bracer", "Bracer" }, { "chest", "Chest" },
-    { "cloak", "Cloak" }, { "gloves", "Gloves" }, { "offhand", "Off-Hand" }, { "shield", "Shield" }, { "weapon", "Weapon" } }
+-- Enchanting filters: the part enchanted, then the stat (the Cooking filter's order, then Stats and Defense).
+-- Off-Hand has a single enchant (Wisdom): next to Shield.
+LS.ENCH_SLOTS = { { "chest", "Chest" }, { "bracer", "Bracer" }, { "gloves", "Gloves" }, { "boots", "Boots" },
+    { "2h", "2H Weapon" }, { "weapon", "Weapon" }, { "shield", "Shield" }, { "offhand", "Off-Hand" }, { "cloak", "Cloak" } }
 LS.ENCH_STATS = { { "str", "Strength" }, { "agi", "Agility" }, { "sta", "Stamina" }, { "int", "Intellect" },
-    { "spi", "Spirit" }, { "stats", "Stats" }, { "sp", "SP" }, { "hp", "HP" }, { "def", "Defense" }, { "misc", "Misc" } }
+    { "spi", "Spirit" }, { "sp", "SP" }, { "hp", "HP" }, { "stats", "Stats" }, { "def", "Defense" }, { "misc", "Misc" } }
 local SLOT_OF = {}
 for _, s in ipairs(LS.ENCH_SLOTS) do SLOT_OF[s[2]:lower()] = s[1] end
 -- Effect words, checked in this order ("Healing Power" before the spell "Power"s).
@@ -227,6 +227,7 @@ function LS.EnchantMatch(rec, slot, stat)
     return (slot == "all" or rec.slot == slot) and (stat == "all" or rec.stat == stat)
 end
 
+-- Character sheet order.
 LS.FOOD_STATS = { { "str", "Strength" }, { "agi", "Agility" }, { "sta", "Stamina" }, { "int", "Intellect" },
     { "spi", "Spirit" }, { "ap", "AP" }, { "sp", "SP" }, { "hp", "HP" }, { "misc", "Misc" } }
 local FOOD_WORDS = {

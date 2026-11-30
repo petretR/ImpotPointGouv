@@ -1054,6 +1054,16 @@ Check("enchanting: part and stat rows instead of the roles", function()
     Assert(select(2, LS.EnchantKind("Enchant Gloves - Fire Power")) == "sp", "Fire Power is spell power")
     Assert(select(2, LS.EnchantKind("Enchant Chest - Greater Stats")) == "stats", "all stats")
     Assert(LS.EnchantKind("Dense Weightstone") == nil, "not an enchant")
+    Assert(LS.ENCH_SLOTS[1][1] == "chest" and LS.ENCH_SLOTS[#LS.ENCH_SLOTS][1] == "cloak", "parts: Chest first, Cloak last")
+    -- Stats in the Cooking filter's order (Cooking's AP has no enchant).
+    local last = 0
+    for _, f in ipairs(LS.FOOD_STATS) do
+        if f[1] ~= "ap" then
+            local j; for k, e in ipairs(LS.ENCH_STATS) do if e[1] == f[1] then j = k end end
+            Assert(j and j > last, "stat missing or out of the Cooking order: " .. f[1])
+            last = j
+        end
+    end
     ns.UI.Toggle("lists")
     LU.select = "enchant"
     ns.db.settings.listView = "recipe"
