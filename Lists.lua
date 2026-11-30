@@ -198,6 +198,35 @@ end
 -- ------------------------------------------------------------ food buffs (Cooking list filter)
 -- Read from the item tooltip ("well fed: +12 Stamina…"), so Forever's own foods work too.
 -- Character sheet order.
+-- Enchanting filters: the part enchanted (in the order of the game's Enchanting window), then the stat.
+LS.ENCH_SLOTS = { { "2h", "2H Weapon" }, { "boots", "Boots" }, { "bracer", "Bracer" }, { "chest", "Chest" },
+    { "cloak", "Cloak" }, { "gloves", "Gloves" }, { "offhand", "Off-Hand" }, { "shield", "Shield" }, { "weapon", "Weapon" } }
+LS.ENCH_STATS = { { "str", "Strength" }, { "agi", "Agility" }, { "sta", "Stamina" }, { "int", "Intellect" },
+    { "spi", "Spirit" }, { "stats", "Stats" }, { "sp", "SP" }, { "hp", "HP" }, { "def", "Defense" }, { "misc", "Misc" } }
+local SLOT_OF = {}
+for _, s in ipairs(LS.ENCH_SLOTS) do SLOT_OF[s[2]:lower()] = s[1] end
+-- Effect words, checked in this order ("Healing Power" before the spell "Power"s).
+local ENCH_WORDS = {
+    { "hp", "healing" }, { "stats", "stats" }, { "str", "strength" }, { "agi", "agility" }, { "sta", "stamina" },
+    { "int", "intellect" }, { "spi", "spirit" }, { "sp", "spellpower" }, { "sp", "spell power" }, { "sp", "spellblasting" },
+    { "sp", "arcane power" }, { "sp", "fire power" }, { "sp", "frost power" }, { "sp", "shadow power" },
+    { "sp", "nature power" }, { "sp", "holy power" }, { "def", "defense" }, { "def", "dodge" }, { "def", "block" },
+}
+-- "Enchant Boots - Greater Agility" -> "boots", "agi". Not an enchant (a stone, an oil): nil.
+function LS.EnchantKind(name)
+    local part, effect = (name or ""):match("^Enchant (.-) %- (.+)$")
+    if not part then return nil end
+    effect = effect:lower()
+    for _, w in ipairs(ENCH_WORDS) do
+        if effect:find(w[2], 1, true) then return SLOT_OF[part:lower()], w[1] end
+    end
+    return SLOT_OF[part:lower()], "misc"
+end
+-- Does the enchant recipe match the part and stat filters ("all": anything)?
+function LS.EnchantMatch(rec, slot, stat)
+    return (slot == "all" or rec.slot == slot) and (stat == "all" or rec.stat == stat)
+end
+
 LS.FOOD_STATS = { { "str", "Strength" }, { "agi", "Agility" }, { "sta", "Stamina" }, { "int", "Intellect" },
     { "spi", "Spirit" }, { "ap", "AP" }, { "sp", "SP" }, { "hp", "HP" }, { "misc", "Misc" } }
 local FOOD_WORDS = {
@@ -444,7 +473,8 @@ function LS.Build()
                         AddMats(ench, rg[1], roles, 1, rg[2])
                     end
                 end
-                AddRecipe(ench, { spell = spell, name = e.n, roles = roles }, r)
+                local slot, stat = LS.EnchantKind(e.n)
+                AddRecipe(ench, { spell = spell, name = e.n, roles = roles, slot = slot, stat = stat }, r)
             end
         end
     end

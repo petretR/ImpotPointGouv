@@ -20,7 +20,7 @@ Open the main window with the minimap button or `/ipg`. A setup guide shows up o
 
 ### Lists
 Ready-made watchlists, each with its finished items and their materials:
-- **Consumes & enchants**: flasks, elixirs, potions, food, weapon oils and stones, armor kits, enchants used by each spec.
+- **Consumes & enchants**: flasks, elixirs, potions, food, weapon oils and stones, armor kits, enchants used by each spec. The Enchanting list filters by part (boots, bracer, chest…) and by stat instead of by role.
 - **Daily cooldowns**: transmutes, Mooncloth, Refined Deeprock Salt, with the gain of each one and which character has it ready.
 - **Pre-BiS crafts**: cloth, leather, mail, plate, weapons, cloaks/trinkets/relics, from the pre-raid BiS lists of every spec.
 - **Profession leveling**: two views. **Shopping list**: what to buy to reach 300, with quantities and the total cost now vs usual. **Best route**: the cheapest, fast path from your current skill to 300, step by step, using every recipe of the profession (trainer, vendor patterns, BoE patterns at the AH, recipes you already know). For each step: crafts needed, the gold balance (negative when it costs, positive when it earns: resale of what you craft − materials − learning cost), and close alternatives with their own cost. Click an alternative to use it instead; "No AH patterns" builds a route without buying patterns.

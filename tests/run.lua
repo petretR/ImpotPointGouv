@@ -1047,5 +1047,48 @@ Check("AH sale mails added up out of order are still each a sale", function()
 end)
 
 
+Check("enchanting: part and stat rows instead of the roles", function()
+    local LS, LU = ns.Lists, ns.ListsUI
+    Assert(select(1, LS.EnchantKind("Enchant Boots - Greater Agility")) == "boots", "part")
+    Assert(select(2, LS.EnchantKind("Enchant Gloves - Healing Power")) == "hp", "Healing Power is healing, not spell power")
+    Assert(select(2, LS.EnchantKind("Enchant Gloves - Fire Power")) == "sp", "Fire Power is spell power")
+    Assert(select(2, LS.EnchantKind("Enchant Chest - Greater Stats")) == "stats", "all stats")
+    Assert(LS.EnchantKind("Dense Weightstone") == nil, "not an enchant")
+    ns.UI.Toggle("lists")
+    LU.select = "enchant"
+    ns.db.settings.listView = "recipe"
+    local page = LU._page
+    page.view, page.enchSlot, page.enchStat = "recipe", "boots", "agi"
+    ns.UI.Refresh()
+    Assert(page.list.key == "enchant", "Enchanting list open")
+    Assert(not page.roleBtns.tank:IsShown(), "role buttons hidden")
+    Assert(page.slotBtns.boots:IsShown() and page.statBtns.agi:IsShown(), "part and stat rows shown")
+    Assert(page.slotBtns.boots.selected and page.statBtns.agi.selected, "filters selected")
+    local heads = 0
+    for _, row in ipairs(page.data) do
+        if row.head then
+            heads = heads + 1
+            Assert(row.rec.slot == "boots" and row.rec.stat == "agi", "other enchant shown: " .. tostring(row.rec.name))
+        end
+    end
+    Assert(heads > 0, "no boots agility enchant")
+    Assert(page.statBtns.int.disabled, "no Intellect on boots: greyed out")
+    -- A part without that stat: back to every stat.
+    page.enchSlot = "chest"; ns.UI.Refresh()
+    Assert(page.enchStat == "all", "stat reset when the part has none")
+    -- Flat list: only the materials of the shown enchants.
+    page.enchSlot, page.enchStat = "boots", "agi"; page.view = "flat"; ns.UI.Refresh()
+    local mats = {}
+    for _, rec in ipairs(page.list.recipes) do
+        if rec.slot == "boots" and rec.stat == "agi" then for _, m in ipairs(rec.mats) do mats[m[1]] = true end end
+    end
+    for _, row in ipairs(page.data) do Assert(mats[row.id], "material of another enchant: " .. tostring(row.id)) end
+    page.view, page.enchSlot, page.enchStat = "recipe", "all", "all"
+    ns.db.settings.enchSlot, ns.db.settings.enchStat = nil, nil
+    -- Other lists keep the role buttons.
+    LU.select = "consum"; ns.UI.Refresh()
+    Assert(page.roleBtns.tank:IsShown() and not page.slotBtns.boots:IsShown(), "roles back on other lists")
+end)
+
 print(("\n%d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end

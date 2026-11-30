@@ -20,6 +20,7 @@ Every pull request adds its lines under **Unreleased**; a release pull request t
 - Lists: the Cooking list filters foods by buff (Strength, Agility, Stamina, Intellect, Spirit, AP, SP, HP, Misc), read from each food's tooltip so Forever's own foods are covered.
 
 ### Changed
+- Lists › Enchanting: two rows of filters instead of the role buttons. The first picks the part (2H Weapon, Boots, Bracer, Chest, Cloak, Gloves, Off-Hand, Shield, Weapon, in the order of the game's Enchanting window), the second the stat (Strength, Agility, Stamina, Intellect, Spirit, Stats, SP, HP, Defense, Misc). Stats with no enchant on the chosen part are greyed out.
 - Queue profitable and Today: crafted gear needs your own sales to count as demand. The market's "sold per day" counts every auction that disappears, and crafted gear expires a lot (leveling crafts posted again and again), so without a sale of your own it only gets one test craft.
 - Settings › Modules: the Lists, Market and Stock tabs can be turned off, so the window only shows what you use. The Stock tab starts off (turn it on there); the Overview's "Stock value" card keeps its total either way, and opens the tab when it is on. Scans and price history keep running for a tab that is off.
 - Characters is no longer a tab: the Characters button at the top right of Settings opens it, and "← Settings" goes back. `/ipg chars` and the minimap menu still open it.
