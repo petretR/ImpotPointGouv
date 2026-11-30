@@ -27,6 +27,29 @@ local function Money(v) return v and ns.FormatMoney(v, { iconSize = 11, short = 
 
 -- ------------------------------------------------------------ sorting by column
 -- Sorts arr by val(element); unknown values (nil) always last, ties broken by tie.
+-- Short effect from a spell description: "Permanently enchant gloves to increase Agility by 15." -> "+15 Agility".
+-- Wording it does not know (other languages, procs): the description as it is.
+function LU.ShortEffect(desc)
+    if not desc or desc == "" then return nil end
+    local plus = desc:match("give (%+%d+ [^%.]-)%.") or desc:match("grant (%+%d+ [^%.]-)%.")
+    if plus then return plus end
+    local what, n = desc:match("increase[s]? (.-) by (%d+)")
+    if what then
+        what = what:gsub("^the wearer's ", ""):gsub("^all of your ", "all "):gsub("^your ", "")
+        return "+" .. n .. " " .. what:gsub("^%l", string.upper)
+    end
+    return desc
+end
+-- The enchant's effect, read from the game. Not loaded yet: asks for it, the next hover shows it.
+function LU.SpellEffect(spell)
+    local f = (C_Spell and C_Spell.GetSpellDescription) or GetSpellDescription
+    if f and spell then
+        local ok, d = pcall(f, spell)
+        if ok and d and d ~= "" then return LU.ShortEffect(d) end
+    end
+    if C_Spell and C_Spell.RequestLoadSpellData and spell then pcall(C_Spell.RequestLoadSpellData, spell) end
+end
+
 -- Recipe level in grey before its name (Enchanting list), or nothing.
 function LU.LevelTag(rec)
     return (rec and rec.level and rec.level > 0) and ("|cff8a877f" .. rec.level .. "|r  ") or ""
@@ -650,6 +673,8 @@ function LU.BuildPage(page)
             if row.head and not row.id then
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                 GameTooltip:AddLine(Tr(row.rec.name), 1, 1, 1)
+                local effect = LU.SpellEffect(row.rec.spell)
+                if effect then GameTooltip:AddLine(effect, 0.12, 1, 0.12, true) end
                 for _, m in ipairs(row.rec.mats) do
                     if m[3] == 1 then GameTooltip:AddDoubleLine(P.Name(m[1]), "×" .. LS.FmtQty(m[2]), 0.8, 0.8, 0.8, 0.6, 0.6, 0.6) end
                 end

@@ -1086,6 +1086,25 @@ Check("enchanting: part and stat rows instead of the roles", function()
         end
     end
     Assert(heads > 0, "no boots agility enchant")
+    -- Tooltip: the enchant's effect, short when the wording allows it.
+    Assert(LU.ShortEffect("Permanently enchant gloves to increase Agility by 15.") == "+15 Agility", "increase X by N")
+    Assert(LU.ShortEffect("Permanently enchant boots to give +7 Agility.") == "+7 Agility", "give +N X")
+    Assert(LU.ShortEffect("Permanently enchant chest armor so it increases all of your stats by 4.") == "+4 All stats", "all stats")
+    Assert(LU.ShortEffect("Enchante des bottes de façon permanente.") == "Enchante des bottes de façon permanente.", "other wording kept")
+    local getDesc = C_Spell.GetSpellDescription
+    C_Spell.GetSpellDescription = function() return "Permanently enchant boots to increase Agility by 7." end
+    local lines = {}
+    rawset(GameTooltip, "AddLine", function(_, text) lines[#lines + 1] = text end)
+    local hovered
+    for _, r in ipairs(page.rows) do
+        if r.row and r.row.head and not r.row.id then r:GetScript("OnEnter")(r); hovered = true; break end
+    end
+    rawset(GameTooltip, "AddLine", nil)
+    C_Spell.GetSpellDescription = getDesc
+    Assert(hovered, "no enchant row to hover")
+    local found
+    for _, t in ipairs(lines) do if t == "+7 Agility" then found = true end end
+    Assert(found, "effect not in the tooltip")
     -- Every recipe of the profession, highest level first; items made (oils, wands, rods) under Other.
     local n, other = 0, 0
     for _, t in pairs(ns.Data.allRecipes) do if t[2] == 10 then n = n + 1 end end
