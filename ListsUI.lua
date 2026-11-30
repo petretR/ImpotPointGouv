@@ -27,6 +27,11 @@ local function Money(v) return v and ns.FormatMoney(v, { iconSize = 11, short = 
 
 -- ------------------------------------------------------------ sorting by column
 -- Sorts arr by val(element); unknown values (nil) always last, ties broken by tie.
+-- Recipe level in grey before its name (Enchanting list), or nothing.
+function LU.LevelTag(rec)
+    return (rec and rec.level and rec.level > 0) and ("|cff8a877f" .. rec.level .. "|r  ") or ""
+end
+
 function LU.SortBy(arr, val, desc, tie)
     local v, t = {}, {}
     for _, a in ipairs(arr) do v[a] = val(a); t[a] = tie(a) or "" end
@@ -425,7 +430,7 @@ function LU.BuildPage(page)
     page.enchSlot = ns.db.settings.enchSlot or "all"
     page.enchStat = ns.db.settings.enchStat or "all"
     page.slotBtns, page.statBtns = {}, {}
-    local SW = { all = 40, ["2h"] = 78, boots = 52, bracer = 70, chest = 62, cloak = 48, gloves = 52, offhand = 84, shield = 62, weapon = 52 }
+    local SW = { all = 40, ["2h"] = 78, boots = 52, bracer = 70, chest = 62, cloak = 48, gloves = 52, offhand = 84, shield = 62, weapon = 52, other = 52 }
     local TW = { all = 40, str = 66, agi = 60, sta = 66, int = 76, spi = 52, stats = 76, sp = 36, hp = 44, def = 62, misc = 48 }
     local function FilterRow(defs, widths, btns, y, field, setting)
         local prevB
@@ -853,7 +858,7 @@ function LU.BuildPage(page)
                 local rec = row.rec
                 local tex = (C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(rec.spell)) or "Interface\\Icons\\Trade_Engraving"
                 r.icon:SetTexture(tex)
-                r.name:SetText("|cffece6d6" .. Tr(rec.name) .. "|r")
+                r.name:SetText(LU.LevelTag(rec) .. "|cffece6d6" .. Tr(rec.name) .. "|r")
                 r.now:SetText(Money(row.costNow)); r.usual:SetText(Money(row.cost))
                 for k = 1, 7 do r.bars[k]:Hide() end
                 r.vol:SetText(""); r.sales:SetText(""); r.listed:SetText(""); r.have:SetText("")
@@ -868,6 +873,7 @@ function LU.BuildPage(page)
                 local function Build(n)
                     if n ~= "" and (row.head or (not row.depth and e.kind == "product")) then n = "|cffe0a83d" .. n .. "|r" end
                     if row.depth and row.qty then n = "|cff8a877f" .. LS.FmtQty(row.qty) .. "×|r " .. n end
+                    if row.head and row.rec then n = LU.LevelTag(row.rec) .. n end
                     if not row.depth and self.list and self.list.favorable and LS.IsFavorite(id) then n = "|cffe0a83d★|r " .. n end
                     return n
                 end
@@ -1020,10 +1026,14 @@ function LU.BuildPage(page)
         end
         -- Flat list: the matching foods or enchants and their materials.
         local foodMats
+        local enchMade = {} -- Enchanting: items made by the enchants shown (oils, wands, rods)
         if food ~= "all" or slot ~= "all" or stat ~= "all" then
             foodMats = {}
             for _, rec in ipairs(l.recipes) do
-                if RecipeShown(rec) then for _, m in ipairs(rec.mats or {}) do foodMats[m[1]] = true end end
+                if RecipeShown(rec) then
+                    for _, m in ipairs(rec.mats or {}) do foodMats[m[1]] = true end
+                    if isEnch and rec.id then enchMade[rec.id] = true end
+                end
             end
         end
         for k, btn in pairs(self.viewBtns) do btn:SetSelected(k == self.view); btn:SetShown(showKinds) end
@@ -1065,7 +1075,7 @@ function LU.BuildPage(page)
         local data = {}
         for _, e in ipairs(l.entries) do
             if (role == "all" or e.roles[role]) and (kind == "all" or e.kind == kind or (kind == "mat" and e.kind == "tool"))
-                and (not foodMats or (e.kind == "product" and LS.FoodMatch(e.id, food)) or (e.kind ~= "product" and foodMats[e.id])) then
+                and (not foodMats or (e.kind == "product" and (isEnch and enchMade[e.id] or not isEnch and LS.FoodMatch(e.id, food))) or (e.kind ~= "product" and foodMats[e.id])) then
                 local row = LS.Row(e)
                 data[#data + 1] = row
             end
@@ -1095,6 +1105,8 @@ function LU.BuildPage(page)
                 end
             end
             table.sort(recs, function(a, b)
+                -- Enchanting: highest level first.
+                if isEnch and (a.rec.level or 0) ~= (b.rec.level or 0) then return (a.rec.level or 0) > (b.rec.level or 0) end
                 if (a.gain ~= nil) ~= (b.gain ~= nil) then return a.gain ~= nil end
                 if a.gain and b.gain and a.gain ~= b.gain then return a.gain > b.gain end
                 return Tr(a.rec.name) < Tr(b.rec.name)

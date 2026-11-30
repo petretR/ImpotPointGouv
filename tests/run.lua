@@ -1054,7 +1054,11 @@ Check("enchanting: part and stat rows instead of the roles", function()
     Assert(select(2, LS.EnchantKind("Enchant Gloves - Fire Power")) == "sp", "Fire Power is spell power")
     Assert(select(2, LS.EnchantKind("Enchant Chest - Greater Stats")) == "stats", "all stats")
     Assert(LS.EnchantKind("Dense Weightstone") == nil, "not an enchant")
-    Assert(LS.ENCH_SLOTS[1][1] == "chest" and LS.ENCH_SLOTS[#LS.ENCH_SLOTS][1] == "cloak", "parts: Chest first, Cloak last")
+    Assert(LS.ENCH_SLOTS[1][1] == "chest" and LS.ENCH_SLOTS[#LS.ENCH_SLOTS][1] == "other", "parts: Chest first, Other last")
+    -- The game's names follow the client's language.
+    local fs, ft = LS.EnchantKind("Enchantement de bottes - Agilité inférieure")
+    Assert(fs == "boots" and ft == "agi", "French name: " .. tostring(fs) .. "/" .. tostring(ft))
+    Assert(LS.EnchantKind("Enchant 2H Weapon - Impact") == "2h", "2H weapon is not Weapon")
     -- Stats in the Cooking filter's order (Cooking's AP has no enchant).
     local last = 0
     for _, f in ipairs(LS.FOOD_STATS) do
@@ -1082,6 +1086,22 @@ Check("enchanting: part and stat rows instead of the roles", function()
         end
     end
     Assert(heads > 0, "no boots agility enchant")
+    -- Every recipe of the profession, highest level first; items made (oils, wands, rods) under Other.
+    local n, other = 0, 0
+    for _, t in pairs(ns.Data.allRecipes) do if t[2] == 10 then n = n + 1 end end
+    Assert(#page.list.recipes > 150 and #page.list.recipes <= n + 10, "every enchanting recipe: " .. #page.list.recipes)
+    for _, rec in ipairs(page.list.recipes) do if rec.id then other = other + 1; Assert(rec.slot == "other", "item made not under Other") end end
+    Assert(other > 0, "no item made")
+    page.enchSlot, page.enchStat = "all", "all"; ns.UI.Refresh()
+    local prev = math.huge
+    for _, row in ipairs(page.data) do
+        if row.head then
+            Assert((row.rec.level or 0) <= prev, "not highest level first: " .. tostring(row.rec.name))
+            prev = row.rec.level or 0
+        end
+    end
+    Assert(prev < 300, "levels not read")
+    page.enchSlot, page.enchStat = "boots", "agi"; ns.UI.Refresh()
     Assert(page.statBtns.int.disabled, "no Intellect on boots: greyed out")
     -- A part without that stat: back to every stat.
     page.enchSlot = "chest"; ns.UI.Refresh()

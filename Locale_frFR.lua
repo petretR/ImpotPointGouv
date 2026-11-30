@@ -622,6 +622,7 @@ ns.AddLocale("frFR", {
     ["Engineering"] = "Ingénierie",
     ["Every alchemy recipe and what it's made of."] = "Toutes les recettes d'alchimie et leurs composants.",
     ["Every cooking recipe and what it's made of."] = "Toutes les recettes de cuisine et leurs composants.",
+    ["Every enchanting recipe and its materials, highest level first."] = "Toutes les recettes d'enchantement et leurs composants, du plus haut niveau au plus bas.",
     ["Gloves"] = "Gants",
     ["Healer"] = "Soigneur",
     ["HP"] = "Soins",
