@@ -1070,6 +1070,7 @@ Check("stock: what you bought and still hold: buy price, profit after lost depos
     Assert(a.unit and a.profit == a.total - 200 * 20, "profit = total - what it cost")
     Assert(v.buy == 50 and v.profit == v.total - 250, "vendor purchase: " .. tostring(v.buy))
     Assert(l.buy == nil and l.profit == nil, "looted: no buy price, no profit")
+    Assert(a.ahHeld and not v.ahHeld and not l.ahHeld, "AH filter: bought at the AH only (not at a vendor, not looted)")
     -- Looted 10, bought 10 at 1s, listed 15 (3s deposit: 20c a unit), 5 of them expired (1s lost, half
     -- for the bought units: 50c), sold 15 (the 10 looted go first, then 5 bought): 5 bought held.
     local t = time()
@@ -1099,6 +1100,11 @@ Check("stock: what you bought and still hold: buy price, profit after lost depos
     ns.db.settings.modules = ns.db.settings.modules or {}
     ns.db.settings.modules.stock = true
     ns.UI.Toggle("stock")
+    local sp = ns.UI._pages.stock
+    sp.filter = "ah"; ns.UI.Refresh()
+    for _, r in ipairs(sp.data) do Assert(r.ahHeld, "AH filter shows something not bought at the AH: " .. r.id) end
+    Assert(not sp.fb.vendor and not sp.fb.none, "only All and AH")
+    sp.filter = "all"
     ns.UI.Refresh()
     ns.db.settings.modules.stock = nil
     b[987660], b[987661], b[987662] = nil, nil, nil

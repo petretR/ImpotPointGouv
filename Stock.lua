@@ -46,7 +46,7 @@ function S.Rows()
         local cost = profit and (buy * nb + tr.deposits) or nil
         local gain = (cost and cost > 0) and profit / cost or nil
         rows[#rows + 1] = { id = id, q = q, unit = unit, src = src, total = v, buy = buy and math.floor(buy + 0.5), profit = profit,
-            cost = cost, gain = gain, nBought = nb }
+            cost = cost, gain = gain, nBought = nb, ahHeld = tr and tr.heldAhN > 0 or false }
         total = total + v
         n = n + q.total
         if not unit then unpriced = unpriced + 1 end
@@ -121,7 +121,8 @@ end
 
 -- ------------------------------------------------------------ page
 local ROWS = 14
-local FILTERS = { { "all", "All" }, { "ah", "AH value" }, { "vendor", "Vendor value" }, { "none", "No price" } }
+-- All, or AH: what you bought at the AH and still hold (what you are flipping).
+local FILTERS = { { "all", "All" }, { "ah", "AH" } }
 local SORTS = {
     name  = function(a, b) return P.Name(a.id) < P.Name(b.id) end,
     qty   = function(a, b) if a.q.total ~= b.q.total then return a.q.total > b.q.total end return a.total > b.total end,
@@ -145,7 +146,7 @@ function S.BuildPage(page)
     title:SetPoint("TOPLEFT", 0, -2)
     page.sub = T.Text(page, 11, { color = C.muted })
     page.sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -2)
-    page.filter = ns.db.settings.stockFilter or "all"
+    page.filter = ns.db.settings.stockFilter == "ah" and "ah" or "all"
     page.sort = ns.db.settings.stockSort or "total"
     page.offset = 0
     page.fb = {}
@@ -173,7 +174,7 @@ function S.BuildPage(page)
         GameTooltip:Show()
     end)
     page.trade.tip:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    page.fb.none.tooltip = Tr("Items with no AH price and no vendor price: scan the AH, or the game has not loaded them yet.")
+    page.fb.ah.tooltip = Tr("Only what you bought at the AH and still hold: what you are flipping.")
 
     local list = CreateFrame("Frame", nil, page)
     T.Surface(list, C.surface, 10)
@@ -331,7 +332,7 @@ function S.BuildPage(page)
         local data = {}
         for _, row in ipairs(rows) do
             local f = self.filter
-            if f == "all" or (f == "none" and not row.unit) or (row.src == f) then data[#data + 1] = row end
+            if f == "all" or (f == "ah" and row.ahHeld) then data[#data + 1] = row end
         end
         table.sort(data, SORTS[self.sort] or SORTS.total)
         self.data = data
@@ -340,7 +341,8 @@ function S.BuildPage(page)
         if unpriced > 0 then sub = sub .. (Tr("  ·  %d without a price")):format(unpriced) end
         self.sub:SetText(sub)
         S.RecordValue(total)
-        local held, gain = S.InStockProfit(rows)
+        -- The rows shown: everything, or only what you bought at the AH (AH filter).
+        local held, gain = S.InStockProfit(data)
         self.trade:SetText(held and ((Tr("Profit in stock: %s")):format(ns.FormatMoney(held, { iconSize = 11, short = true, sign = true, color = true }))
             .. (gain and ("  (" .. GainColored(gain) .. ")") or "")) or "")
         self.empty:SetText(#rows == 0 and Tr("Nothing recorded yet: open your bags and your bank on each character.")
