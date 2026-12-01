@@ -1047,7 +1047,7 @@ Check("AH sale mails added up out of order are still each a sale", function()
 end)
 
 
-Check("stock: what you bought, followed until sold: buy price, profit, made after deposits", function()
+Check("stock: what you bought and still hold: buy price, profit after lost deposits", function()
     local S = ns.Stock
     local key = ns.Ledger.CharKey()
     ns.db.inv = ns.db.inv or {}
@@ -1070,27 +1070,26 @@ Check("stock: what you bought, followed until sold: buy price, profit, made afte
     Assert(a.unit and a.profit == a.total - 200 * 20, "profit = total - what it cost")
     Assert(v.buy == 50 and v.profit == v.total - 250, "vendor purchase: " .. tostring(v.buy))
     Assert(l.buy == nil and l.profit == nil, "looted: no buy price, no profit")
-    -- Looted 10, bought 10 at 1s, sold 15 for 30s (the 10 looted go first, then 5 bought at 2s each),
-    -- 3s of deposits, half for the bought units (10 of the 20 got): made 10s - 5s - 1s50 = 3s50.
+    -- Looted 10, bought 10 at 1s, listed 15 (3s deposit: 20c a unit), 5 of them expired (1s lost, half
+    -- for the bought units: 50c), sold 15 (the 10 looted go first, then 5 bought): 5 bought held.
     local t = time()
     b[987663] = 5
     table.insert(ns.db.loot, { t = t - 400, id = 987663, i = "Item 987663", n = 10, s = "l" })
     table.insert(ns.db.tx, { t = t - 300, k = "ah_buy", i = "Item 987663", q = 10, a = -1000 })
-    table.insert(ns.db.tx, { t = t - 200, k = "ah_deposit", i = "Item 987663", q = 15, a = -300 })
+    table.insert(ns.db.tx, { t = t - 250, k = "ah_deposit", i = "Item 987663", q = 15, a = -300 })
+    table.insert(ns.db.tx, { t = t - 200, k = "ah_expired", i = "Item 987663", q = 5, a = 0 })
     table.insert(ns.db.tx, { t = t - 100, k = "ah_sale", i = "Item 987663", q = 15, a = 3000 })
     local tr = ns.Origins.Trading().items["Item 987663"]
-    Assert(tr.boughtN == 10 and tr.soldN == 5 and tr.heldN == 5, ("bought %d, sold %d, held %d"):format(tr.boughtN, tr.soldN, tr.heldN))
-    Assert(tr.received == 1000 and tr.soldCost == 500 and tr.deposits == 150, ("received %d, cost %d, deposits %d"):format(tr.received, tr.soldCost, tr.deposits))
-    Assert(tr.realized == 350, "made " .. tr.realized)
+    Assert(tr.boughtN == 10 and tr.heldN == 5 and tr.heldCost == 500, ("bought %d, held %d"):format(tr.boughtN, tr.heldN))
+    Assert(tr.deposits == 50, "deposits lost: " .. tr.deposits)
     local row
     for _, r in ipairs(S.Rows()) do if r.id == 987663 then row = r end end
-    Assert(row.nBought == 5 and row.buy == 100 and row.profit == row.unit * 5 - 500, "profit on the 5 bought units held")
-    local made, held = S.TradingTotals()
-    Assert(made == ns.Origins.Trading().total.realized and held ~= nil, "totals")
-    -- Sold to a vendor: a sale too. 2 of the 5 bought units held, for 1s each.
+    Assert(row.nBought == 5 and row.buy == 100 and row.profit == row.unit * 5 - 500 - 50, "profit on the 5 bought units held, after deposits")
+    Assert(S.InStockProfit() ~= nil, "in-stock total")
+    -- Sold to a vendor: a sale too (2 of the 5 bought units held).
     table.insert(ns.db.tx, { t = t - 50, k = "vendor_sell", i = "Item 987663", q = 2, a = 200 })
     tr = ns.Origins.Trading().items["Item 987663"]
-    Assert(tr.soldN == 7 and tr.heldN == 3 and tr.realized == 350 + 200 - 200, "vendor sale: sold " .. tr.soldN .. ", made " .. tr.realized)
+    Assert(tr.heldN == 3, "vendor sale: held " .. tr.heldN)
     b[987663] = nil
     -- The tab draws the two columns without the Where column.
     ns.db.settings.modules = ns.db.settings.modules or {}

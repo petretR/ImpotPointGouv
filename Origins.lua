@@ -141,28 +141,20 @@ function O.Held()
     return out
 end
 
--- What you bought, followed until it is sold at the AH or to a vendor (oldest units first, like O.Split): per item name
---   { boughtN, paid,            every unit bought and what it cost
---     soldN, soldCost, received, bought units sold, what they cost, what they brought (net of the AH cut, or the vendor price)
---     heldN, heldCost,           bought units not sold yet, and what they cost
---     deposits,                  AH deposits for the item, the bought units' share
---     realized }                 received - soldCost - deposits
--- A sale returns its deposit with the money, so taking every deposit paid off leaves the deposits lost
--- on expired or cancelled listings. The deposits of an item you also looted or crafted are shared out
--- by the bought units' part of what you got. Cached until a log grows.
+-- What you bought and still hold, followed until it is sold at the AH or to a vendor (oldest units
+-- first, like O.Split). Per item name:
+--   { boughtN, paid,          every unit bought and what it cost
+--     heldN, heldCost,        bought units not sold yet, and what they cost
+--     deposits }              AH deposits lost on expired or cancelled listings, the bought units' share
+-- A listing's deposit is lost when it expires or is cancelled (a sale returns it): each expired or
+-- cancelled listing costs the deposit per unit of the item's last listing before it, times its quantity.
+-- The deposits of an item you also looted or crafted are shared out by the bought units' part of what
+-- you got. Cached until a log grows.
 local tradeCache = {}
 function O.Trading()
     local key = #(ns.db.loot or {}) .. ":" .. #(ns.db.tx or {})
     if tradeCache.key == key then return tradeCache.v end
     local lots, items, got = {}, {}, {}
-    local function Item(name)
-        local it = items[name]
-        if not it then
-            it = { boughtN = 0, paid = 0, soldN = 0, soldCost = 0, received = 0, heldN = 0, heldCost = 0, deposits = 0, realized = 0 }
-            items[name] = it
-        end
-        return it
-    end
     for _, e in ipairs(Events(true)) do
         local q = lots[e.name]
         if not q then q = {}; lots[e.name] = q end
@@ -173,46 +165,40 @@ function O.Trading()
             if not g then g = { all = 0, bought = 0 }; got[e.name] = g end
             g.all = g.all + e.qty
             if e.kind == "bought" then
-                local it = Item(e.name)
+                local it = items[e.name]
+                if not it then it = { boughtN = 0, paid = 0, heldN = 0, heldCost = 0, deposits = 0 }; items[e.name] = it end
                 it.boughtN, it.paid = it.boughtN + e.qty, it.paid + (e.unit or 0) * e.qty
                 g.bought = g.bought + e.qty
             end
         else
-            local left, perUnit = e.qty, e.net / e.qty
+            local left = e.qty
             while left > 0 and q[1] do
-                local lot = q[1]
-                local take = math.min(left, lot.n)
-                if lot.kind == "bought" then
-                    local it = Item(e.name)
-                    it.soldN = it.soldN + take
-                    it.soldCost = it.soldCost + (lot.unit or 0) * take
-                    it.received = it.received + perUnit * take
-                end
-                lot.n = lot.n - take
-                if lot.n <= 0 then table.remove(q, 1) end
+                local take = math.min(left, q[1].n)
+                q[1].n = q[1].n - take
+                if q[1].n <= 0 then table.remove(q, 1) end
                 left = left - take
             end
         end
     end
-    -- Deposits, by item name.
-    local dep = {}
+    -- Deposits lost, by item name: the deposit per unit of the last listing, for each expired or cancelled one.
+    local perUnit, lost = {}, {}
     for _, tx in ipairs(ns.db.tx or {}) do
-        if tx.k == "ah_deposit" and tx.i and (tx.a or 0) < 0 then dep[tx.i] = (dep[tx.i] or 0) - tx.a end
+        if tx.i then
+            if tx.k == "ah_deposit" and (tx.a or 0) < 0 then
+                perUnit[tx.i] = -tx.a / ((tx.q and tx.q > 0) and tx.q or 1)
+            elseif (tx.k == "ah_expired" or tx.k == "ah_cancelled") and perUnit[tx.i] then
+                lost[tx.i] = (lost[tx.i] or 0) + perUnit[tx.i] * ((tx.q and tx.q > 0) and tx.q or 1)
+            end
+        end
     end
-    local total = { realized = 0, heldN = 0, heldCost = 0, deposits = 0 }
     for name, it in pairs(items) do
         for _, lot in ipairs(lots[name] or {}) do
             if lot.kind == "bought" then it.heldN, it.heldCost = it.heldN + lot.n, it.heldCost + (lot.unit or 0) * lot.n end
         end
         local g = got[name]
         local share = (g and g.all > 0) and g.bought / g.all or 1
-        it.deposits = math.floor((dep[name] or 0) * share + 0.5)
-        it.received = math.floor(it.received + 0.5)
-        it.realized = it.received - it.soldCost - it.deposits
-        total.realized = total.realized + it.realized
-        total.heldN, total.heldCost = total.heldN + it.heldN, total.heldCost + it.heldCost
-        total.deposits = total.deposits + it.deposits
+        it.deposits = math.floor((lost[name] or 0) * share + 0.5)
     end
-    tradeCache.key, tradeCache.v = key, { items = items, total = total }
+    tradeCache.key, tradeCache.v = key, { items = items }
     return tradeCache.v
 end

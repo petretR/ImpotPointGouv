@@ -33,14 +33,15 @@ function S.BoughtHeld(id, owned)
 end
 
 -- Stock rows: { id, q (detail), unit, src, total, buy (average paid for the bought units held),
--- profit (what those bought units are worth now minus what they cost; nil if none) }.
+-- profit (what those bought units are worth now, minus what they cost and the AH deposits lost
+-- relisting the item; nil if none) }.
 function S.Rows()
     local rows, total, n, unpriced = {}, 0, 0, 0
     for id, q in pairs(I.AllStock()) do
         local unit, src = S.Unit(id)
         local v = unit and unit * q.total or 0
-        local nb, buy = S.BoughtHeld(id, q.total)
-        local profit = (nb and unit) and math.floor(unit * nb - buy * nb + 0.5) or nil
+        local nb, buy, tr = S.BoughtHeld(id, q.total)
+        local profit = (nb and unit) and math.floor(unit * nb - buy * nb - tr.deposits + 0.5) or nil
         rows[#rows + 1] = { id = id, q = q, unit = unit, src = src, total = v, buy = buy and math.floor(buy + 0.5), profit = profit, nBought = nb }
         total = total + v
         n = n + q.total
@@ -49,14 +50,13 @@ function S.Rows()
     return rows, math.floor(total), n, unpriced
 end
 
--- Totals from what you bought: made on the units sold (after deposits), and the profit on those still
--- held (the Profit column, summed). nil if nothing was ever bought.
-function S.TradingTotals(rows)
-    local tr = ns.Origins and ns.Origins.Trading()
-    if not tr or not next(tr.items) then return nil end
-    local held = 0
-    for _, row in ipairs(rows or S.Rows()) do held = held + (row.profit or 0) end
-    return math.floor(tr.total.realized + 0.5), held
+-- Profit on the bought units you still hold, all items (the Profit column, summed); nil if none.
+function S.InStockProfit(rows)
+    local total, any = 0, false
+    for _, row in ipairs(rows or S.Rows()) do
+        if row.profit then total, any = total + row.profit, true end
+    end
+    return any and total or nil
 end
 
 -- For the Overview card. Items with no price yet whose info the game has not loaded are requested,
@@ -104,16 +104,15 @@ function S.BuildPage(page)
         prev = b
         page.fb[d[1]] = b
     end
-    -- What you made from what you bought: sold (after AH deposits), and on what you still hold.
+    -- Profit on what you bought and still hold, all items.
     page.trade = T.Text(page, 11, { justify = "RIGHT" })
     page.trade:SetPoint("TOPRIGHT", 0, -32)
     page.trade.tip = CreateFrame("Frame", nil, page)
     page.trade.tip:SetAllPoints(page.trade)
     page.trade.tip:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        GameTooltip:AddLine(Tr("From what you bought"), 1, 1, 1)
-        GameTooltip:AddLine(Tr("Made: what the bought units you sold brought, minus what they cost and the AH deposits lost on expired or cancelled listings."), 0.8, 0.8, 0.8, true)
-        GameTooltip:AddLine(Tr("In stock: what the bought units you still hold are worth now, minus what they cost."), 0.8, 0.8, 0.8, true)
+        GameTooltip:AddLine(Tr("Profit in stock"), 1, 1, 1)
+        GameTooltip:AddLine(Tr("What the units you bought and still hold are worth now, minus what they cost and the AH deposits lost relisting them."), 0.8, 0.8, 0.8, true)
         GameTooltip:AddLine(Tr("Looted and crafted items are left out. Units sold go oldest first."), 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
     end)
@@ -196,18 +195,15 @@ function S.BuildPage(page)
             GameTooltip:AddLine(" ")
             if tr and tr.boughtN > 0 then
                 local function M(v) return ns.FormatMoney(v, { iconSize = 11 }) end
-                local function Signed(v) return ns.FormatMoney(v, { iconSize = 11, sign = true, color = true }) end
                 GameTooltip:AddDoubleLine((Tr("Bought: %d, average")):format(tr.boughtN), M(tr.paid / tr.boughtN), 0.88, 0.66, 0.24, 1, 1, 1)
                 if row.nBought then
                     GameTooltip:AddDoubleLine((Tr("Still held: %d, they cost")):format(row.nBought), M(row.buy * row.nBought), 0.7, 0.7, 0.7, 1, 1, 1)
-                    if row.profit then GameTooltip:AddDoubleLine(Tr("If sold now"), Signed(row.profit), 0.7, 0.7, 0.7, 1, 1, 1) end
-                end
-                if tr.soldN > 0 or tr.deposits > 0 then
-                    if tr.soldN > 0 then
-                        GameTooltip:AddDoubleLine((Tr("Sold: %d, average received")):format(tr.soldN), M(tr.received / tr.soldN), 0.7, 0.7, 0.7, 1, 1, 1)
+                    if tr.deposits > 0 then GameTooltip:AddDoubleLine(Tr("AH deposits lost"), M(tr.deposits), 0.7, 0.7, 0.7, 1, 1, 1) end
+                    if row.profit then
+                        GameTooltip:AddDoubleLine(Tr("If sold now"), ns.FormatMoney(row.profit, { iconSize = 11, sign = true, color = true }), 0.7, 0.7, 0.7, 1, 1, 1)
                     end
-                    if tr.deposits > 0 then GameTooltip:AddDoubleLine(Tr("AH deposits"), M(-tr.deposits), 0.7, 0.7, 0.7, 1, 1, 1) end
-                    GameTooltip:AddDoubleLine(Tr("Made on what you sold"), Signed(tr.realized), 0.7, 0.7, 0.7, 1, 1, 1)
+                else
+                    GameTooltip:AddLine(Tr("All the units you bought are sold: what you hold was looted or crafted."), 0.6, 0.6, 0.6, true)
                 end
             else
                 GameTooltip:AddLine(Tr("Never bought: looted or crafted, no buy price."), 0.6, 0.6, 0.6)
@@ -283,9 +279,8 @@ function S.BuildPage(page)
         local sub = (Tr("%d items  ·  %d kinds  ·  worth %s")):format(n, #rows, Money(total))
         if unpriced > 0 then sub = sub .. (Tr("  ·  %d without a price")):format(unpriced) end
         self.sub:SetText(sub)
-        local made, held = S.TradingTotals(rows)
-        local function Signed(v) return ns.FormatMoney(v, { iconSize = 11, short = true, sign = true, color = true }) end
-        self.trade:SetText(made and (Tr("From what you bought:  %s made  ·  %s in stock")):format(Signed(made), Signed(held)) or "")
+        local held = S.InStockProfit(rows)
+        self.trade:SetText(held and (Tr("Profit in stock: %s")):format(ns.FormatMoney(held, { iconSize = 11, short = true, sign = true, color = true })) or "")
         self.empty:SetText(#rows == 0 and Tr("Nothing recorded yet: open your bags and your bank on each character.")
             or Tr("Nothing here."))
         self.empty:SetShown(#data == 0)
