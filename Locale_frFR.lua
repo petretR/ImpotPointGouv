@@ -565,9 +565,12 @@ ns.AddLocale("frFR", {
     ["%d items  ·  %d kinds  ·  worth %s"] = "%d objets  ·  %d sortes  ·  valeur %s",
     ["AH (after the 5 % cut)"] = "HV (après 5 % de commission)",
     ["AH value"] = "Valeur HV",
+    ["Bought (%d), average"] = "Acheté (%d), en moyenne",
+    ["Bought at"] = "Prix d'achat",
     ["In the mail to your characters"] = "En route vers tes persos",
     ["Items with no AH price and no vendor price: scan the AH, or the game has not loaded them yet."] = "Objets sans prix HV ni prix marchand : scanne l'HV, ou le jeu ne les a pas encore chargés.",
     ["Listed at the AH"] = "En vente à l'HV",
+    ["Never bought: looted or crafted, no buy price."] = "Jamais acheté : ramassé ou fabriqué, pas de prix d'achat.",
     ["Nothing here."] = "Rien ici.",
     ["Nothing recorded yet: open your bags and your bank on each character."] = "Rien d'enregistré : ouvre tes sacs et ta banque sur chaque perso.",
     ["Qty"] = "Qté",
@@ -576,7 +579,6 @@ ns.AddLocale("frFR", {
     ["Unit value"] = "Valeur unitaire",
     ["Vendor value"] = "Valeur marchand",
     ["Warband bank"] = "Banque de bataillon",
-    ["Where"] = "Où",
 
     -- Preview.lua
     ["%d item%s"] = "%d objet%s",
@@ -815,5 +817,6 @@ ns.AddLocale("frFR", {
     ["Stock target: starts at 2 (gear: 1), +2 when it sells, ×2 when everything sells within an hour, −2 when it doesn't. Capped by your budget."] = "Stock visé : commence à 2 (équipement : 1), +2 quand ça se vend, ×2 quand tout part en moins d'une heure, −2 quand ça ne se vend pas. Limité par ton budget.",
     ["The game requires one click per search: click Continue."] = "Le jeu exige un clic par recherche : clique sur Continuer.",
     ["usage: /ipg item <item link, id or name>"] = "usage : /ipg item <lien, id ou nom de l'objet>",
+    ["Where"] = "Où",
     ["Your daily loop: craft queue, shopping list, Auctionator export, mail buttons."] = "Ta boucle quotidienne : file de craft, liste de courses, export Auctionator, boutons de courrier.",
 })

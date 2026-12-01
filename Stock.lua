@@ -22,13 +22,46 @@ function S.Unit(id)
     return nil
 end
 
--- Stock rows: { id, q (detail), unit, src, total }.
+-- Average buy price of each item, from the history: AH purchases (ns.db.tx, by name) and vendor
+-- purchases (ns.db.loot, source "v", at the vendor price). { [name] = { n = units, paid = copper } }.
+-- An item never bought was looted (or crafted): no buy price.
+local buyCache = {}
+function S.Bought()
+    local key = #(ns.db.tx or {}) .. ":" .. #(ns.db.loot or {})
+    if buyCache.key == key then return buyCache.v end
+    local out = {}
+    local function Add(name, n, paid)
+        if not name or n <= 0 or paid <= 0 then return end
+        local b = out[name]
+        if not b then b = { n = 0, paid = 0 }; out[name] = b end
+        b.n, b.paid = b.n + n, b.paid + paid
+    end
+    for _, tx in ipairs(ns.db.tx or {}) do
+        if tx.k == "ah_buy" and tx.i then Add(tx.i, (tx.q and tx.q > 0) and tx.q or 1, -(tx.a or 0)) end
+    end
+    for _, e in ipairs(ns.db.loot or {}) do
+        local unit = e.s == "v" and e.id and ns.db.vendor and ns.db.vendor[e.id]
+        if unit and e.i then Add(e.i, e.n or 1, unit * (e.n or 1)) end
+    end
+    buyCache.key, buyCache.v = key, out
+    return out
+end
+-- Average price paid for one unit of the item, or nil if it was never bought.
+function S.BuyPrice(id)
+    local name = P.Name(id)
+    local b = name and S.Bought()[name]
+    if b and b.n > 0 then return math.floor(b.paid / b.n + 0.5), b.n end
+end
+
+-- Stock rows: { id, q (detail), unit, src, total, buy (average paid), profit (total - what it cost) }.
 function S.Rows()
     local rows, total, n, unpriced = {}, 0, 0, 0
     for id, q in pairs(I.AllStock()) do
         local unit, src = S.Unit(id)
         local v = unit and unit * q.total or 0
-        rows[#rows + 1] = { id = id, q = q, unit = unit, src = src, total = v }
+        local buy = S.BuyPrice(id)
+        local profit = (buy and unit) and (v - buy * q.total) or nil
+        rows[#rows + 1] = { id = id, q = q, unit = unit, src = src, total = v, buy = buy, profit = profit }
         total = total + v
         n = n + q.total
         if not unit then unpriced = unpriced + 1 end
@@ -53,16 +86,14 @@ local SORTS = {
     name  = function(a, b) return P.Name(a.id) < P.Name(b.id) end,
     qty   = function(a, b) if a.q.total ~= b.q.total then return a.q.total > b.q.total end return a.total > b.total end,
     unit  = function(a, b) if (a.unit or -1) ~= (b.unit or -1) then return (a.unit or -1) > (b.unit or -1) end return a.total > b.total end,
+    buy   = function(a, b) if (a.buy or -1) ~= (b.buy or -1) then return (a.buy or -1) > (b.buy or -1) end return a.total > b.total end,
+    profit = function(a, b)
+        if (a.profit ~= nil) ~= (b.profit ~= nil) then return a.profit ~= nil end
+        if a.profit and a.profit ~= b.profit then return a.profit > b.profit end
+        return a.total > b.total
+    end,
     total = function(a, b) if a.total ~= b.total then return a.total > b.total end return P.Name(a.id) < P.Name(b.id) end,
 }
-
-local function Where(q)
-    local parts = {}
-    local function Add(n, label) if n > 0 then parts[#parts + 1] = ("%s %d"):format(Tr(label), n) end end
-    Add(q.bags, "bags"); Add(q.bank, "bank"); Add(q.warband, "warband"); Add(q.mail, "mail")
-    Add(q.listed, "AH"); Add(q.transit, "in transit")
-    return table.concat(parts, "  ·  ")
-end
 
 function S.BuildPage(page)
     local title = T.Text(page, 20, { bold = true, text = Tr("Stock") })
@@ -90,8 +121,8 @@ function S.BuildPage(page)
     list:SetPoint("TOPLEFT", 0, -46); list:SetPoint("BOTTOMRIGHT", 0, 0)
     -- Clickable headers to sort.
     local heads = {
-        { "Item", "LEFT", 44, "name" }, { "Where", "LEFT", 330 }, { "Qty", "RIGHT", -330, "qty" },
-        { "Unit value", "RIGHT", -210, "unit" }, { "Total", "RIGHT", -20, "total" },
+        { "Item", "LEFT", 44, "name" }, { "Qty", "RIGHT", -500, "qty" }, { "Unit value", "RIGHT", -380, "unit" },
+        { "Bought at", "RIGHT", -258, "buy" }, { "Profit", "RIGHT", -138, "profit" }, { "Total", "RIGHT", -20, "total" },
     }
     page.heads = {}
     for _, h in ipairs(heads) do
@@ -128,11 +159,12 @@ function S.BuildPage(page)
         r.hl = T.Rounded(r, { 1, 1, 1, 0 }, 6, "BACKGROUND")
         r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(20, 20); r.icon:SetPoint("LEFT", 8, 0)
         r.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-        r.name = T.Text(r, 12); r.name:SetPoint("LEFT", 36, 0); r.name:SetWidth(280); r.name:SetWordWrap(false)
-        r.where = T.Text(r, 11, { color = C.faint }); r.where:SetPoint("LEFT", 322, 0); r.where:SetWidth(200); r.where:SetWordWrap(false)
-        r.qty = T.Text(r, 12, { justify = "RIGHT" }); r.qty:SetPoint("RIGHT", -322, 0)
-        r.unit = T.Text(r, 12, { justify = "RIGHT", color = C.muted }); r.unit:SetPoint("RIGHT", -202, 0)
-        r.src = T.Text(r, 10, { bold = true }); r.src:SetPoint("LEFT", r, "RIGHT", -192, 0)
+        r.name = T.Text(r, 12); r.name:SetPoint("LEFT", 36, 0); r.name:SetWidth(330); r.name:SetWordWrap(false)
+        r.qty = T.Text(r, 12, { justify = "RIGHT" }); r.qty:SetPoint("RIGHT", -492, 0)
+        r.unit = T.Text(r, 12, { justify = "RIGHT", color = C.muted }); r.unit:SetPoint("RIGHT", -372, 0)
+        r.src = T.Text(r, 10, { bold = true }); r.src:SetPoint("LEFT", r, "RIGHT", -362, 0)
+        r.buy = T.Text(r, 12, { justify = "RIGHT", color = C.muted }); r.buy:SetPoint("RIGHT", -250, 0)
+        r.profit = T.Text(r, 12, { justify = "RIGHT" }); r.profit:SetPoint("RIGHT", -130, 0)
         r.total = T.Text(r, 13, { bold = true, justify = "RIGHT" }); r.total:SetPoint("RIGHT", -12, 0)
         r:SetScript("OnEnter", function(self)
             self.hl:SetColor({ 1, 1, 1, 0.04 })
@@ -156,6 +188,12 @@ function S.BuildPage(page)
             if ah then GameTooltip:AddDoubleLine(Tr("AH (after the 5 % cut)"), ns.FormatMoney(math.floor(ah * 0.95), { iconSize = 11 }), 0.7, 0.7, 0.7, 1, 1, 1) end
             if vs then GameTooltip:AddDoubleLine(Tr("Vendor"), ns.FormatMoney(vs, { iconSize = 11 }), 0.7, 0.7, 0.7, 1, 1, 1) end
             if I.IsBound(row.id) then GameTooltip:AddLine(Tr("Soulbound: vendor value only"), 0.6, 0.6, 0.6) end
+            local buy, nBought = S.BuyPrice(row.id)
+            if buy then
+                GameTooltip:AddDoubleLine((Tr("Bought (%d), average")):format(nBought), ns.FormatMoney(buy, { iconSize = 11 }), 0.7, 0.7, 0.7, 1, 1, 1)
+            else
+                GameTooltip:AddLine(Tr("Never bought: looted or crafted, no buy price."), 0.6, 0.6, 0.6)
+            end
             GameTooltip:AddLine(Tr("Click: price history"), 0.88, 0.66, 0.24)
             GameTooltip:Show()
         end)
@@ -196,12 +234,14 @@ function S.BuildPage(page)
                 local qc = ITEM_QUALITY_COLORS and quality and ITEM_QUALITY_COLORS[quality]
                 r.name:SetText(P.Name(row.id))
                 if qc then r.name:SetTextColor(qc.r, qc.g, qc.b) else r.name:SetTextColor(unpack(C.text)) end
-                r.where:SetText(Where(row.q))
                 r.qty:SetText(tostring(row.q.total))
                 r.unit:SetText(row.unit and Money(row.unit) or "|cff615f5c—|r")
                 if row.src == "ah" then r.src:SetText(Tr("AH")); r.src:SetTextColor(unpack(C.gold))
                 elseif row.src == "vendor" then r.src:SetText(Tr("Vendor")); r.src:SetTextColor(0.45, 0.68, 0.95)
                 else r.src:SetText("") end
+                -- Never bought (looted, crafted): nothing in these two columns.
+                r.buy:SetText(row.buy and Money(row.buy) or "")
+                r.profit:SetText(row.profit and ns.FormatMoney(row.profit, { iconSize = 11, short = true, sign = true, color = true }) or "")
                 r.total:SetText(row.unit and Money(row.total, 12) or "|cff615f5c—|r")
                 r:Show()
             else

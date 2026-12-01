@@ -1047,5 +1047,40 @@ Check("AH sale mails added up out of order are still each a sale", function()
 end)
 
 
+Check("stock: average buy price from the history, profit, nothing for looted items", function()
+    local S = ns.Stock
+    local key = ns.Ledger.CharKey()
+    ns.db.inv = ns.db.inv or {}
+    ns.db.inv[key] = ns.db.inv[key] or { bags = {}, bank = {}, owned = {}, mail = {} }
+    local b = ns.db.inv[key].bags
+    b[987660], b[987661], b[987662] = 20, 5, 7
+    local tx0, loot0 = #ns.db.tx, #(ns.db.loot or {})
+    ns.db.loot = ns.db.loot or {}
+    -- Bought at the AH twice (10 for 10s, then 10 for 30s: 20s each on average), at a vendor, looted.
+    table.insert(ns.db.tx, { t = time(), k = "ah_buy", i = "Item 987660", q = 10, a = -1000 })
+    table.insert(ns.db.tx, { t = time(), k = "ah_buy", i = "Item 987660", q = 10, a = -3000 })
+    ns.db.vendor[987661] = 50
+    table.insert(ns.db.loot, { t = time(), id = 987661, i = "Item 987661", n = 5, s = "v" })
+    table.insert(ns.db.loot, { t = time(), id = 987662, i = "Item 987662", n = 7, s = "l" })
+    local rows = S.Rows()
+    local by = {}
+    for _, r in ipairs(rows) do by[r.id] = r end
+    local a, v, l = by[987660], by[987661], by[987662]
+    Assert(a.buy == 200, "AH average: " .. tostring(a.buy))
+    Assert(a.unit and a.profit == a.total - 200 * 20, "profit = total - what it cost")
+    Assert(v.buy == 50 and v.profit == v.total - 250, "vendor purchase: " .. tostring(v.buy))
+    Assert(l.buy == nil and l.profit == nil, "looted: no buy price, no profit")
+    -- The tab draws the two columns without the Where column.
+    ns.db.settings.modules = ns.db.settings.modules or {}
+    ns.db.settings.modules.stock = true
+    ns.UI.Toggle("stock")
+    ns.UI.Refresh()
+    ns.db.settings.modules.stock = nil
+    b[987660], b[987661], b[987662] = nil, nil, nil
+    while #ns.db.tx > tx0 do table.remove(ns.db.tx) end
+    while #ns.db.loot > loot0 do table.remove(ns.db.loot) end
+    ns.db.vendor[987661] = nil
+end)
+
 print(("\n%d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end
