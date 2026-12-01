@@ -22,31 +22,44 @@ function S.Unit(id)
     return nil
 end
 
+-- Watched items (right-click in the Stock tab): their profit is followed in the Watched list.
+function S.IsWatched(id) return ns.db.stockWatch and ns.db.stockWatch[id] and true or false end
+function S.SetWatched(id, on)
+    ns.db.stockWatch = ns.db.stockWatch or {}
+    ns.db.stockWatch[id] = on and true or nil
+end
+
 -- What you bought and still hold, from the history (Origins: purchases followed until they are sold,
--- oldest first). Looted or crafted units have no buy price. Returns
---   n (bought units held, at most what you own), average paid for them, the item's trading record.
+-- oldest first). Returns n (bought units held, at most what you own), average paid for them, or nil.
 function S.BoughtHeld(id, owned)
     local name = P.Name(id)
     local it = name and ns.Origins and ns.Origins.Trading().items[name]
-    if not it or it.heldN <= 0 then return nil, nil, it end
-    return math.min(it.heldN, owned or it.heldN), it.heldCost / it.heldN, it
+    if not it or it.heldN <= 0 then return nil end
+    return math.min(it.heldN, owned or it.heldN), it.heldCost / it.heldN
 end
 
--- Stock rows: { id, q (detail), unit, src, total, buy (average paid for the bought units held),
--- profit (what those bought units are worth now, minus what they cost and the AH deposits lost
--- relisting the item; nil if none) }.
+-- Stock rows: { id, q (detail), unit, src, total, watched }. Watched items also get
+--   buy (average paid for the bought units held), nBought, farmedN (looted or crafted units: cost 0),
+--   deposits (AH deposits lost relisting it), cost (paid + deposits), profit (total - cost), gain (profit / cost).
 function S.Rows()
     local rows, total, n, unpriced = {}, 0, 0, 0
+    local lost = ns.Origins and ns.Origins.Trading().lost or {}
     for id, q in pairs(I.AllStock()) do
         local unit, src = S.Unit(id)
         local v = unit and unit * q.total or 0
-        local nb, buy, tr = S.BoughtHeld(id, q.total)
-        local profit = (nb and unit) and math.floor(unit * nb - buy * nb - tr.deposits + 0.5) or nil
-        -- What those units cost you (price paid + deposits lost): the base of the % gain.
-        local cost = profit and (buy * nb + tr.deposits) or nil
-        local gain = (cost and cost > 0) and profit / cost or nil
-        rows[#rows + 1] = { id = id, q = q, unit = unit, src = src, total = v, buy = buy and math.floor(buy + 0.5), profit = profit,
-            cost = cost, gain = gain, nBought = nb, ahHeld = tr and tr.heldAhN > 0 or false }
+        local row = { id = id, q = q, unit = unit, src = src, total = v, watched = S.IsWatched(id) }
+        if row.watched then
+            local nb, buy = S.BoughtHeld(id, q.total)
+            row.nBought, row.buy = nb, buy and math.floor(buy + 0.5)
+            row.farmedN = q.total - (nb or 0)
+            row.deposits = lost[P.Name(id) or ""] or 0
+            row.cost = math.floor((buy and buy * nb or 0) + row.deposits + 0.5)
+            if unit then
+                row.profit = v - row.cost
+                row.gain = row.cost > 0 and row.profit / row.cost or nil
+            end
+        end
+        rows[#rows + 1] = row
         total = total + v
         n = n + q.total
         if not unit then unpriced = unpriced + 1 end
@@ -54,8 +67,7 @@ function S.Rows()
     return rows, math.floor(total), n, unpriced
 end
 
--- Profit on the bought units you still hold, all items (the Profit column, summed), and its % gain on
--- what they cost you; nil if none.
+-- Profit of the rows given (the Profit column, summed), and its % gain on what they cost; nil if none.
 function S.InStockProfit(rows)
     local total, cost, any = 0, 0, false
     for _, row in ipairs(rows or S.Rows()) do
@@ -121,8 +133,13 @@ end
 
 -- ------------------------------------------------------------ page
 local ROWS = 14
--- All, or AH: what you bought at the AH and still hold (what you are flipping).
-local FILTERS = { { "all", "All" }, { "ah", "AH" } }
+-- All, or Watched: the items you chose to follow (right-click > Watch), with their profit.
+local FILTERS = { { "all", "All" }, { "watch", "Watched" } }
+-- Column positions (from the right): All has no buy price, profit or gain.
+local LAYOUT = {
+    all = { name = 420, qty = -330, unit = -210, total = -20 },
+    watch = { name = 290, qty = -560, unit = -440, buy = -318, profit = -198, gain = -128, total = -20 },
+}
 local SORTS = {
     name  = function(a, b) return P.Name(a.id) < P.Name(b.id) end,
     qty   = function(a, b) if a.q.total ~= b.q.total then return a.q.total > b.q.total end return a.total > b.total end,
@@ -146,7 +163,7 @@ function S.BuildPage(page)
     title:SetPoint("TOPLEFT", 0, -2)
     page.sub = T.Text(page, 11, { color = C.muted })
     page.sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -2)
-    page.filter = ns.db.settings.stockFilter == "ah" and "ah" or "all"
+    page.filter = (ns.db.settings.stockFilter == "watch" or ns.db.settings.stockFilter == "ah") and "watch" or "all"
     page.sort = ns.db.settings.stockSort or "total"
     page.offset = 0
     page.fb = {}
@@ -160,21 +177,21 @@ function S.BuildPage(page)
         prev = b
         page.fb[d[1]] = b
     end
-    -- Profit on what you bought and still hold, all items.
+    -- Profit of the watched items (Watched list only).
     page.trade = T.Text(page, 11, { justify = "RIGHT" })
     page.trade:SetPoint("TOPRIGHT", 0, -32)
     page.trade.tip = CreateFrame("Frame", nil, page)
     page.trade.tip:SetAllPoints(page.trade)
     page.trade.tip:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        GameTooltip:AddLine(Tr("Profit in stock"), 1, 1, 1)
-        GameTooltip:AddLine(Tr("What the units you bought and still hold are worth now, minus what they cost and the AH deposits lost relisting them."), 0.8, 0.8, 0.8, true)
-        GameTooltip:AddLine(Tr("Gain: that profit as a % of what they cost you (price paid + deposits lost)."), 0.8, 0.8, 0.8, true)
-        GameTooltip:AddLine(Tr("Looted and crafted items are left out. Units sold go oldest first."), 0.6, 0.6, 0.6, true)
+        GameTooltip:AddLine(Tr("Profit on what you watch"), 1, 1, 1)
+        GameTooltip:AddLine(Tr("What the watched items you hold are worth now, minus what they cost: the price paid for the units you bought, 0 for those you looted or crafted, and the AH deposits lost relisting them."), 0.8, 0.8, 0.8, true)
+        GameTooltip:AddLine(Tr("Gain: that profit as a % of what they cost."), 0.8, 0.8, 0.8, true)
+        GameTooltip:AddLine(Tr("Units sold go oldest first."), 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
     end)
     page.trade.tip:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    page.fb.ah.tooltip = Tr("Only what you bought at the AH and still hold: what you are flipping.")
+    page.fb.watch.tooltip = Tr("The items you follow, with their profit. Right-click an item in All, then Watch.")
 
     local list = CreateFrame("Frame", nil, page)
     T.Surface(list, C.surface, 10)
@@ -186,10 +203,12 @@ function S.BuildPage(page)
         { "Total", "RIGHT", -20, "total" },
     }
     page.heads = {}
+    page.headBy = {}
     for _, h in ipairs(heads) do
         local b = CreateFrame("Button", nil, list)
         b:SetSize(110, 18)
         b:SetPoint("TOP" .. h[2], h[3], -7)
+        page.headBy[h[4]] = b
         b.text = T.Text(b, 10, { bold = true, color = C.faint, text = Tr(h[1]), justify = h[2] })
         b.text:SetPoint(h[2], 0, 0)
         b.key = h[4]
@@ -202,6 +221,25 @@ function S.BuildPage(page)
             b:SetScript("OnLeave", function(self) page:Heads() end)
         end
         page.heads[#page.heads + 1] = b
+    end
+    -- Columns of the list shown: All, or Watched (buy price, profit and gain).
+    function page:Layout()
+        local L = LAYOUT[self.filter] or LAYOUT.all
+        for key, b in pairs(self.headBy) do
+            if key ~= "name" then
+                b:SetShown(L[key] ~= nil)
+                if L[key] then b:ClearAllPoints(); b:SetPoint("TOPRIGHT", L[key], -7) end
+            end
+        end
+        for _, r in ipairs(self.rows) do
+            r.name:SetWidth(L.name)
+            for _, key in ipairs({ "qty", "unit", "buy", "profit", "gain" }) do
+                local fs = r[key]
+                fs:SetShown(L[key] ~= nil)
+                if L[key] then fs:ClearAllPoints(); fs:SetPoint("RIGHT", L[key] + 8, 0) end
+            end
+            r.src:ClearAllPoints(); r.src:SetPoint("LEFT", r, "RIGHT", L.unit + 18, 0)
+        end
     end
     function page:Heads()
         for _, b in ipairs(self.heads) do
@@ -250,32 +288,39 @@ function S.BuildPage(page)
             if ah then GameTooltip:AddDoubleLine(Tr("AH (after the 5 % cut)"), ns.FormatMoney(math.floor(ah * 0.95), { iconSize = 11 }), 0.7, 0.7, 0.7, 1, 1, 1) end
             if vs then GameTooltip:AddDoubleLine(Tr("Vendor"), ns.FormatMoney(vs, { iconSize = 11 }), 0.7, 0.7, 0.7, 1, 1, 1) end
             if I.IsBound(row.id) then GameTooltip:AddLine(Tr("Soulbound: vendor value only"), 0.6, 0.6, 0.6) end
-            local _, _, tr = S.BoughtHeld(row.id, row.q.total)
-            GameTooltip:AddLine(" ")
-            if tr and tr.boughtN > 0 then
+            if row.watched then
                 local function M(v) return ns.FormatMoney(v, { iconSize = 11 }) end
-                GameTooltip:AddDoubleLine((Tr("Bought: %d, average")):format(tr.boughtN), M(tr.paid / tr.boughtN), 0.88, 0.66, 0.24, 1, 1, 1)
+                GameTooltip:AddLine(" ")
                 if row.nBought then
-                    GameTooltip:AddDoubleLine((Tr("Still held: %d, they cost")):format(row.nBought), M(row.buy * row.nBought), 0.7, 0.7, 0.7, 1, 1, 1)
-                    if tr.deposits > 0 then GameTooltip:AddDoubleLine(Tr("AH deposits lost"), M(tr.deposits), 0.7, 0.7, 0.7, 1, 1, 1) end
-                    if row.profit then
-                        GameTooltip:AddDoubleLine(Tr("If sold now"), ns.FormatMoney(row.profit, { iconSize = 11, sign = true, color = true })
-                            .. (row.gain and ("  (" .. GainColored(row.gain) .. ")") or ""), 0.7, 0.7, 0.7, 1, 1, 1)
-                    end
-                else
-                    GameTooltip:AddLine(Tr("All the units you bought are sold: what you hold was looted or crafted."), 0.6, 0.6, 0.6, true)
+                    GameTooltip:AddDoubleLine((Tr("Bought, still held: %d, average")):format(row.nBought), M(row.buy), 0.88, 0.66, 0.24, 1, 1, 1)
                 end
-            else
-                GameTooltip:AddLine(Tr("Never bought: looted or crafted, no buy price."), 0.6, 0.6, 0.6)
+                if row.farmedN > 0 then
+                    GameTooltip:AddDoubleLine((Tr("Looted or crafted: %d, cost")):format(row.farmedN), M(0), 0.7, 0.7, 0.7, 1, 1, 1)
+                end
+                if row.deposits > 0 then GameTooltip:AddDoubleLine(Tr("AH deposits lost"), M(row.deposits), 0.7, 0.7, 0.7, 1, 1, 1) end
+                if row.profit then
+                    GameTooltip:AddDoubleLine(Tr("If sold now"), ns.FormatMoney(row.profit, { iconSize = 11, sign = true, color = true })
+                        .. (row.gain and ("  (" .. GainColored(row.gain) .. ")") or ""), 0.7, 0.7, 0.7, 1, 1, 1)
+                end
             end
+            GameTooltip:AddLine(" ")
             GameTooltip:AddLine(Tr("Click: price history"), 0.88, 0.66, 0.24)
+            GameTooltip:AddLine(row.watched and Tr("Right-click: stop watching") or Tr("Right-click: watch (follow its profit)"), 0.88, 0.66, 0.24)
             GameTooltip:Show()
         end)
         r:SetScript("OnLeave", function(self) self.hl:SetColor({ 1, 1, 1, 0 }); GameTooltip:Hide() end)
         -- Click: price history; Shift-click: link in chat.
         r:SetScript("OnMouseUp", function(self, button)
             local row = self.row
-            if not row or button ~= "LeftButton" then return end
+            if not row then return end
+            if button == "RightButton" then
+                local id, on = row.id, row.watched
+                local entries = { { on and Tr("Stop watching") or Tr("Watch"), function()
+                    S.SetWatched(id, not on); page:Refresh() end, color = on and C.neg or C.gold } }
+                if ns.ListsUI and ns.ListsUI.Popup then ns.ListsUI.Popup(self, entries) else entries[1][2]() end
+                return
+            end
+            if button ~= "LeftButton" then return end
             if IsModifiedClick and IsModifiedClick("CHATLINK") then
                 local _, link = ns.GetItemInfo(row.id)
                 if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
@@ -313,7 +358,7 @@ function S.BuildPage(page)
                 if row.src == "ah" then r.src:SetText(Tr("AH")); r.src:SetTextColor(unpack(C.gold))
                 elseif row.src == "vendor" then r.src:SetText(Tr("Vendor")); r.src:SetTextColor(0.45, 0.68, 0.95)
                 else r.src:SetText("") end
-                -- Never bought (looted, crafted): nothing in these two columns.
+                -- Watched list: buy price (units you bought), profit and gain.
                 r.buy:SetText(row.buy and Money(row.buy) or "")
                 r.profit:SetText(row.profit and ns.FormatMoney(row.profit, { iconSize = 11, short = true, sign = true, color = true }) or "")
                 r.gain:SetText(GainColored(row.gain))
@@ -327,12 +372,16 @@ function S.BuildPage(page)
 
     function page:Refresh()
         for k, b in pairs(self.fb) do b:SetSelected(k == self.filter) end
+        local watch = self.filter == "watch"
+        -- Buy price, profit and gain are Watched columns: sorting by them in All sorts by total.
+        if not watch and (self.sort == "buy" or self.sort == "profit" or self.sort == "gain") then self.sort = "total" end
+        self:Layout()
         self:Heads()
         local rows, total, n, unpriced = S.Rows()
         local data = {}
         for _, row in ipairs(rows) do
             local f = self.filter
-            if f == "all" or (f == "ah" and row.ahHeld) then data[#data + 1] = row end
+            if f == "all" or (f == "watch" and row.watched) then data[#data + 1] = row end
         end
         table.sort(data, SORTS[self.sort] or SORTS.total)
         self.data = data
@@ -341,11 +390,13 @@ function S.BuildPage(page)
         if unpriced > 0 then sub = sub .. (Tr("  ·  %d without a price")):format(unpriced) end
         self.sub:SetText(sub)
         S.RecordValue(total)
-        -- The rows shown: everything, or only what you bought at the AH (AH filter).
-        local held, gain = S.InStockProfit(data)
-        self.trade:SetText(held and ((Tr("Profit in stock: %s")):format(ns.FormatMoney(held, { iconSize = 11, short = true, sign = true, color = true }))
+        local held, gain = nil, nil
+        if watch then held, gain = S.InStockProfit(data) end
+        self.trade:SetText(held and ((Tr("Profit on what you watch: %s")):format(ns.FormatMoney(held, { iconSize = 11, short = true, sign = true, color = true }))
             .. (gain and ("  (" .. GainColored(gain) .. ")") or "")) or "")
+        self.trade.tip:SetShown(held ~= nil)
         self.empty:SetText(#rows == 0 and Tr("Nothing recorded yet: open your bags and your bank on each character.")
+            or watch and Tr("Nothing watched yet: right-click an item in All, then Watch.")
             or Tr("Nothing here."))
         self.empty:SetShown(#data == 0)
         self:Draw()

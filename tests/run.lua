@@ -1047,7 +1047,7 @@ Check("AH sale mails added up out of order are still each a sale", function()
 end)
 
 
-Check("stock: what you bought and still hold: buy price, profit after lost deposits", function()
+Check("stock: Watched list, profit with looted units at 0 and lost deposits; All has no profit columns", function()
     local S = ns.Stock
     local key = ns.Ledger.CharKey()
     ns.db.inv = ns.db.inv or {}
@@ -1056,58 +1056,75 @@ Check("stock: what you bought and still hold: buy price, profit after lost depos
     b[987660], b[987661], b[987662] = 20, 5, 7
     local tx0, loot0 = #ns.db.tx, #(ns.db.loot or {})
     ns.db.loot = ns.db.loot or {}
+    ns.db.stockWatch = {}
     -- Bought at the AH twice (10 for 10s, then 10 for 30s: 20s each on average), at a vendor, looted.
     table.insert(ns.db.tx, { t = time(), k = "ah_buy", i = "Item 987660", q = 10, a = -1000 })
     table.insert(ns.db.tx, { t = time(), k = "ah_buy", i = "Item 987660", q = 10, a = -3000 })
     ns.db.vendor[987661] = 50
     table.insert(ns.db.loot, { t = time(), id = 987661, i = "Item 987661", n = 5, s = "v" })
     table.insert(ns.db.loot, { t = time(), id = 987662, i = "Item 987662", n = 7, s = "l" })
-    local rows = S.Rows()
-    local by = {}
-    for _, r in ipairs(rows) do by[r.id] = r end
+    local function Rows() local by = {} for _, r in ipairs(S.Rows()) do by[r.id] = r end return by end
+    local by = Rows()
+    Assert(by[987660].profit == nil and by[987660].buy == nil, "not watched: no buy price, no profit")
+    for _, id in ipairs({ 987660, 987661, 987662 }) do S.SetWatched(id, true) end
+    by = Rows()
     local a, v, l = by[987660], by[987661], by[987662]
-    Assert(a.buy == 200, "AH average: " .. tostring(a.buy))
-    Assert(a.unit and a.profit == a.total - 200 * 20, "profit = total - what it cost")
+    Assert(a.buy == 200 and a.profit == a.total - 4000, "AH average 20s, profit = total - what it cost: " .. tostring(a.buy))
     Assert(v.buy == 50 and v.profit == v.total - 250, "vendor purchase: " .. tostring(v.buy))
-    Assert(l.buy == nil and l.profit == nil, "looted: no buy price, no profit")
-    Assert(a.ahHeld and not v.ahHeld and not l.ahHeld, "AH filter: bought at the AH only (not at a vendor, not looted)")
-    -- Looted 10, bought 10 at 1s, listed 15 (3s deposit: 20c a unit), 5 of them expired (1s lost, half
-    -- for the bought units: 50c), sold 15 (the 10 looted go first, then 5 bought): 5 bought held.
+    Assert(l.buy == nil and l.farmedN == 7 and l.cost == 0 and l.profit == l.total and l.gain == nil, "looted: cost 0, profit = value")
+    -- Looted 10, bought 10 at 1s, listed 15 (3s deposit: 20c a unit), 5 of them expired (1s lost),
+    -- sold 15 (the 10 looted go first, then 5 bought): 5 bought units held, cost 5s + 1s.
     local t = time()
     b[987663] = 5
+    S.SetWatched(987663, true)
     table.insert(ns.db.loot, { t = t - 400, id = 987663, i = "Item 987663", n = 10, s = "l" })
     table.insert(ns.db.tx, { t = t - 300, k = "ah_buy", i = "Item 987663", q = 10, a = -1000 })
     table.insert(ns.db.tx, { t = t - 250, k = "ah_deposit", i = "Item 987663", q = 15, a = -300 })
     table.insert(ns.db.tx, { t = t - 200, k = "ah_expired", i = "Item 987663", q = 5, a = 0 })
     table.insert(ns.db.tx, { t = t - 100, k = "ah_sale", i = "Item 987663", q = 15, a = 3000 })
-    local tr = ns.Origins.Trading().items["Item 987663"]
-    Assert(tr.boughtN == 10 and tr.heldN == 5 and tr.heldCost == 500, ("bought %d, held %d"):format(tr.boughtN, tr.heldN))
-    Assert(tr.deposits == 50, "deposits lost: " .. tr.deposits)
-    local row
-    for _, r in ipairs(S.Rows()) do if r.id == 987663 then row = r end end
-    Assert(row.nBought == 5 and row.buy == 100 and row.profit == row.unit * 5 - 500 - 50, "profit on the 5 bought units held, after deposits")
-    Assert(row.cost == 550 and math.abs(row.gain - row.profit / 550) < 1e-9, "gain: profit / (paid + deposits lost)")
-    local held, gain = S.InStockProfit()
-    Assert(held ~= nil and gain ~= nil, "in-stock total and its gain")
+    local tr = ns.Origins.Trading()
+    Assert(tr.items["Item 987663"].heldN == 5 and tr.items["Item 987663"].heldCost == 500, "5 bought units held")
+    Assert(tr.lost["Item 987663"] == 100, "deposits lost: " .. tostring(tr.lost["Item 987663"]))
+    local row = Rows()[987663]
+    Assert(row.nBought == 5 and row.buy == 100 and row.farmedN == 0 and row.cost == 600 and row.profit == row.unit * 5 - 600,
+        "profit after deposits: " .. tostring(row.profit))
+    Assert(math.abs(row.gain - row.profit / 600) < 1e-9, "gain: profit / (paid + deposits lost)")
+    local held, gain = S.InStockProfit(S.Rows())
+    Assert(held ~= nil and gain ~= nil, "total and its gain")
     Assert(S.FmtGain(0.35) == "+35 %" and S.FmtGain(-0.124) == "−12 %" and S.FmtGain(0.005) == "+0.5 %"
         and S.FmtGain(0.0001) == "0 %" and S.FmtGain(1.5) == "+150 %", "gain format: " .. S.FmtGain(0.005))
     -- Sold to a vendor: a sale too (2 of the 5 bought units held).
     table.insert(ns.db.tx, { t = t - 50, k = "vendor_sell", i = "Item 987663", q = 2, a = 200 })
-    tr = ns.Origins.Trading().items["Item 987663"]
-    Assert(tr.heldN == 3, "vendor sale: held " .. tr.heldN)
-    b[987663] = nil
-    -- The tab draws the two columns without the Where column.
+    Assert(ns.Origins.Trading().items["Item 987663"].heldN == 3, "vendor sale")
+    -- The tab: All without the buy price, profit and gain; Watched with them, only watched items.
     ns.db.settings.modules = ns.db.settings.modules or {}
     ns.db.settings.modules.stock = true
     ns.UI.Toggle("stock")
     local sp = ns.UI._pages.stock
-    sp.filter = "ah"; ns.UI.Refresh()
-    for _, r in ipairs(sp.data) do Assert(r.ahHeld, "AH filter shows something not bought at the AH: " .. r.id) end
-    Assert(not sp.fb.vendor and not sp.fb.none, "only All and AH")
+    Assert(sp.fb.all and sp.fb.watch and not sp.fb.ah, "All and Watched")
+    sp.filter = "all"; ns.UI.Refresh()
+    Assert(not sp.headBy.buy:IsShown() and not sp.headBy.profit:IsShown() and not sp.headBy.gain:IsShown(), "All: no profit columns")
+    Assert(not sp.rows[1].profit:IsShown() and not sp.trade.tip:IsShown(), "All: no profit")
+    -- Right-click in All: Watch / Stop watching.
+    local r1 = sp.rows[1]
+    local id1, was = r1.row.id, r1.row.watched
+    local popup = ns.ListsUI.Popup
+    ns.ListsUI.Popup = function(_, entries) entries[1][2]() end
+    r1:GetScript("OnMouseUp")(r1, "RightButton")
+    ns.ListsUI.Popup = popup
+    Assert(S.IsWatched(id1) ~= was, "right-click toggles watching")
+    S.SetWatched(id1, was)
+    sp.filter = "watch"; ns.UI.Refresh()
+    Assert(sp.headBy.profit:IsShown() and sp.headBy.gain:IsShown(), "Watched: profit columns")
+    for _, r in ipairs(sp.data) do Assert(r.watched, "Watched shows an item not watched: " .. r.id) end
+    Assert(#sp.data == 4 and sp.trade.tip:IsShown(), "the 4 watched items and their profit")
+    ns.db.stockWatch = {}
+    ns.UI.Refresh()
+    Assert(#sp.data == 0 and sp.empty:IsShown(), "empty at first")
     sp.filter = "all"
     ns.UI.Refresh()
     ns.db.settings.modules.stock = nil
-    b[987660], b[987661], b[987662] = nil, nil, nil
+    b[987660], b[987661], b[987662], b[987663] = nil, nil, nil, nil
     while #ns.db.tx > tx0 do table.remove(ns.db.tx) end
     while #ns.db.loot > loot0 do table.remove(ns.db.loot) end
     ns.db.vendor[987661] = nil
