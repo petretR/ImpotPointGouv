@@ -1154,7 +1154,10 @@ Check("stock: Watched list, profit with looted units at 0 and lost deposits; All
     sp.filter = "watch"; ns.UI.Refresh()
     Assert(sp.headBy.profit:IsShown() and sp.headBy.gain:IsShown(), "Watched: profit columns")
     Assert(sp.bb.days:IsShown() and sp.bb.now:IsShown() and sp.bb[sp.basis].selected, "Watched: price pills")
-    sp.basis = "now"; ns.UI.Refresh(); sp.basis = "days"
+    local w = {}
+    for _, k in ipairs({ "days", "now" }) do sp.basis = k; ns.UI.Refresh(); w[k] = sp.worth end
+    Assert(w.days == select(2, S.Rows("days")) and w.now == select(2, S.Rows("now")), "worth follows the price chosen")
+    sp.basis = "days"
     for _, r in ipairs(sp.data) do Assert(r.watched, "Watched shows an item not watched: " .. r.id) end
     Assert(#sp.data == 4 and sp.trade.tip:IsShown(), "the 4 watched items and their profit")
     ns.db.stockWatch = {}

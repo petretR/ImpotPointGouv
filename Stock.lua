@@ -418,8 +418,13 @@ function S.BuildPage(page)
         self:Heads()
         for k, b in pairs(self.bb) do b:SetShown(watch); b:SetSelected(k == self.basis) end
         local rows, total, n, unpriced = S.Rows()
-        -- Watched: valued at the AH price chosen.
-        local shown = watch and S.Rows(self.basis) or rows
+        -- Watched: valued at the AH price chosen, the "worth" line too (the Net worth chart keeps the
+        -- cautious value).
+        local shown, wTotal, wUnpriced = rows, total, unpriced
+        if watch then
+            local _
+            shown, wTotal, _, wUnpriced = S.Rows(self.basis)
+        end
         local data = {}
         for _, row in ipairs(shown) do
             local f = self.filter
@@ -428,8 +433,9 @@ function S.BuildPage(page)
         table.sort(data, SORTS[self.sort] or SORTS.total)
         self.data = data
         self.offset = math.min(self.offset, math.max(0, #data - ROWS))
-        local sub = (Tr("%d items  ·  %d kinds  ·  worth %s")):format(n, #rows, Money(total))
-        if unpriced > 0 then sub = sub .. (Tr("  ·  %d without a price")):format(unpriced) end
+        self.worth = wTotal
+        local sub = (Tr("%d items  ·  %d kinds  ·  worth %s")):format(n, #rows, Money(wTotal))
+        if wUnpriced > 0 then sub = sub .. (Tr("  ·  %d without a price")):format(wUnpriced) end
         self.sub:SetText(sub)
         S.RecordValue(total)
         local held, gain = nil, nil
