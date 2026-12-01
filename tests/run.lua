@@ -1047,5 +1047,33 @@ Check("AH sale mails added up out of order are still each a sale", function()
 end)
 
 
+Check("stock counts the mail: read while the mailbox is open, kept once it closes", function()
+    local key = ns.Ledger.CharKey()
+    local saved = inbox
+    inbox = { { sender = "Alt", subject = "mats", money = 0, items = 1 } } -- GetInboxItem: item 123, x1
+    Fire("MAIL_SHOW")
+    Fire("MAIL_INBOX_UPDATE")
+    RunTimers(2)
+    Assert((ns.db.inv[key].mail or {})[123] == 1, "mail item not counted")
+    Assert(ns.Inventory.AllStock()[123] and ns.Inventory.AllStock()[123].mail == 1, "not in the stock")
+    -- Closing: the game clears its inbox, the count stays.
+    inbox = {}
+    Fire("MAIL_CLOSED")
+    Fire("MAIL_INBOX_UPDATE")
+    RunTimers(2)
+    Assert((ns.db.inv[key].mail or {})[123] == 1, "mail count wiped when the mailbox closed")
+    -- No item ID from the game: read from the attachment's link.
+    local getItem = GetInboxItem
+    GetInboxItem = function(i, a) if a == 1 and inbox[i] then return "Thing", nil, "icon", 3, 2 end end
+    GetInboxItemLink = function(i, a) if a == 1 then return "|cffffffff|Hitem:456::::::::60:::::|h[Thing]|h|r" end end
+    inbox = { { sender = "Alt", subject = "mats", money = 0, items = 1 } }
+    Fire("MAIL_SHOW"); Fire("MAIL_INBOX_UPDATE"); RunTimers(2)
+    Assert((ns.db.inv[key].mail or {})[456] == 3, "item from the link not counted")
+    Fire("MAIL_CLOSED")
+    GetInboxItem, GetInboxItemLink = getItem, nil
+    inbox = saved
+    ns.db.inv[key].mail = {}
+end)
+
 print(("\n%d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end

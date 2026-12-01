@@ -42,6 +42,7 @@ Every pull request adds its lines under **Unreleased**; a release pull request t
 - AH: the Buy reagents, Post and Cancel undercut buttons next to Scan, and the "Selling at the AH" settings that went with them. Buying and posting stay with the AH or Auctionator; the addon keeps the shopping list and the prices. The AH bar shrinks to one compact row: the Scan button and its status line. The "click Scan" reminder is gone: the bar already says how long ago the last full scan was.
 
 ### Fixed
+- Stock tab and restocking: items waiting in the mail were never counted. The mailbox was read again as it closed, when the game has already emptied its copy, which wiped the count; it is now read only while open. Open each character's mailbox once to count what it holds.
 - AH sales collected from the mail were sometimes recorded as plain mail (13 g of Rugged Leather sales showed as "Mail"): when the game adds up several mails in one gold change, any of the expected mails can make up the sum, not only the first ones.
 - Coins looted after a visit to the mailbox were filed as mail income (the mailbox stayed "open" for the addon when the game did not send its close event): looting now wins, closing any interaction window ends the mailbox, vendor or AH context, and a coin message corrects a guessed "mail".
 - Some pills had no label (Market "All" and "AH flip", Cooking "All", "Agility", "Intellect"): the font files are loaded at start and every label is drawn again once in the world and when the window first opens.

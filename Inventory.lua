@@ -98,15 +98,22 @@ function I.ScanBank()
 end
 
 -- ------------------------------------------------------------ mail
--- Items in the character's mailbox (read each time it opens).
+-- Items in the character's mailbox, read while it is open. Once closed, the game's inbox can read
+-- empty: reading it then wiped what the mail held, so the Stock tab never counted it.
+local mailOpen = false
 function I.ScanMail()
     local c = DBChar()
-    if not c or not GetInboxNumItems then return end
+    if not c or not GetInboxNumItems or not mailOpen then return end
     local into = {}
     local maxAtt = ATTACHMENTS_MAX_RECEIVE or 16
     for i = 1, GetInboxNumItems() do
         for j = 1, maxAtt do
-            local _, id, _, count = GetInboxItem(i, j)
+            local name, id, _, count = GetInboxItem(i, j)
+            -- No item ID from the game: read it from the attachment's link.
+            if name and not id and GetInboxItemLink then
+                local link = GetInboxItemLink(i, j)
+                id = link and tonumber(link:match("item:(%d+)"))
+            end
             if id then into[id] = (into[id] or 0) + (count or 1) end
         end
     end
@@ -240,7 +247,7 @@ local ev = CreateFrame("Frame")
 if ns.Profile then ns.Profile.Frame(ev, "Inventory") end
 for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
     "PLAYERBANKSLOTS_CHANGED", "PLAYERREAGENTBANKSLOTS_CHANGED", "AUCTION_HOUSE_SHOW", "OWNED_AUCTIONS_UPDATED",
-    "MAIL_INBOX_UPDATE", "MAIL_CLOSED" }) do
+    "MAIL_SHOW", "MAIL_INBOX_UPDATE", "MAIL_CLOSED" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 local queued, mailQueued
@@ -263,8 +270,13 @@ ev:SetScript("OnEvent", function(_, event)
         bankOpen = false
     elseif event == "PLAYERBANKSLOTS_CHANGED" or event == "PLAYERREAGENTBANKSLOTS_CHANGED" then
         I.ScanBank(); Changed()
+    elseif event == "MAIL_SHOW" then
+        mailOpen = true
     elseif event == "MAIL_CLOSED" then
-        I.ScanMail(); Changed()
+        -- Read once more only if the game still has the inbox (mail taken just before closing);
+        -- an empty read here is the cleared inbox, not an empty mailbox: the last read stays.
+        if mailOpen and GetInboxNumItems and (GetInboxNumItems() or 0) > 0 then I.ScanMail(); Changed() end
+        mailOpen = false
     elseif event == "MAIL_INBOX_UPDATE" then
         -- During a collection this event fires for every mail: batch them.
         if mailQueued then return end
