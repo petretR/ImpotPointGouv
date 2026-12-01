@@ -42,7 +42,11 @@ function S.Rows()
         local v = unit and unit * q.total or 0
         local nb, buy, tr = S.BoughtHeld(id, q.total)
         local profit = (nb and unit) and math.floor(unit * nb - buy * nb - tr.deposits + 0.5) or nil
-        rows[#rows + 1] = { id = id, q = q, unit = unit, src = src, total = v, buy = buy and math.floor(buy + 0.5), profit = profit, nBought = nb }
+        -- What those units cost you (price paid + deposits lost): the base of the % gain.
+        local cost = profit and (buy * nb + tr.deposits) or nil
+        local gain = (cost and cost > 0) and profit / cost or nil
+        rows[#rows + 1] = { id = id, q = q, unit = unit, src = src, total = v, buy = buy and math.floor(buy + 0.5), profit = profit,
+            cost = cost, gain = gain, nBought = nb }
         total = total + v
         n = n + q.total
         if not unit then unpriced = unpriced + 1 end
@@ -50,14 +54,31 @@ function S.Rows()
     return rows, math.floor(total), n, unpriced
 end
 
--- Profit on the bought units you still hold, all items (the Profit column, summed); nil if none.
+-- Profit on the bought units you still hold, all items (the Profit column, summed), and its % gain on
+-- what they cost you; nil if none.
 function S.InStockProfit(rows)
-    local total, any = 0, false
+    local total, cost, any = 0, 0, false
     for _, row in ipairs(rows or S.Rows()) do
-        if row.profit then total, any = total + row.profit, true end
+        if row.profit then total, cost, any = total + row.profit, cost + (row.cost or 0), true end
     end
-    return any and total or nil
+    if not any then return nil end
+    return total, cost > 0 and total / cost or nil
 end
+-- "+35 %", "−12 %", "+0.5 %" (one decimal under 10 %).
+function S.FmtGain(g)
+    if not g then return "" end
+    local pct = g * 100
+    local a = math.abs(pct)
+    local txt = a < 9.95 and ("%.1f"):format(a):gsub("%.0$", "") or tostring(math.floor(a + 0.5))
+    if txt == "0" then return "0 %" end
+    return (pct < 0 and "−" or "+") .. txt .. " %"
+end
+local function GainColored(g)
+    local t = S.FmtGain(g)
+    if not g or t == "0 %" then return t end
+    return (g < 0 and "|cffed5c52" or "|cff5cd173") .. t .. "|r"
+end
+S.GainColored = GainColored
 
 -- Stock value over time, for the Overview's Net worth chart (gold + stock): one point an hour (the
 -- hour's last value), a year at most. Recorded when the Overview or the Stock tab draws, and every
@@ -111,6 +132,11 @@ local SORTS = {
         if a.profit and a.profit ~= b.profit then return a.profit > b.profit end
         return a.total > b.total
     end,
+    gain = function(a, b)
+        if (a.gain ~= nil) ~= (b.gain ~= nil) then return a.gain ~= nil end
+        if a.gain and a.gain ~= b.gain then return a.gain > b.gain end
+        return a.total > b.total
+    end,
     total = function(a, b) if a.total ~= b.total then return a.total > b.total end return P.Name(a.id) < P.Name(b.id) end,
 }
 
@@ -142,6 +168,7 @@ function S.BuildPage(page)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:AddLine(Tr("Profit in stock"), 1, 1, 1)
         GameTooltip:AddLine(Tr("What the units you bought and still hold are worth now, minus what they cost and the AH deposits lost relisting them."), 0.8, 0.8, 0.8, true)
+        GameTooltip:AddLine(Tr("Gain: that profit as a % of what they cost you (price paid + deposits lost)."), 0.8, 0.8, 0.8, true)
         GameTooltip:AddLine(Tr("Looted and crafted items are left out. Units sold go oldest first."), 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
     end)
@@ -153,8 +180,9 @@ function S.BuildPage(page)
     list:SetPoint("TOPLEFT", 0, -46); list:SetPoint("BOTTOMRIGHT", 0, 0)
     -- Clickable headers to sort.
     local heads = {
-        { "Item", "LEFT", 44, "name" }, { "Qty", "RIGHT", -500, "qty" }, { "Unit value", "RIGHT", -380, "unit" },
-        { "Bought at", "RIGHT", -258, "buy" }, { "Profit", "RIGHT", -138, "profit" }, { "Total", "RIGHT", -20, "total" },
+        { "Item", "LEFT", 44, "name" }, { "Qty", "RIGHT", -560, "qty" }, { "Unit value", "RIGHT", -440, "unit" },
+        { "Bought at", "RIGHT", -318, "buy" }, { "Profit", "RIGHT", -198, "profit" }, { "Gain", "RIGHT", -128, "gain" },
+        { "Total", "RIGHT", -20, "total" },
     }
     page.heads = {}
     for _, h in ipairs(heads) do
@@ -191,12 +219,13 @@ function S.BuildPage(page)
         r.hl = T.Rounded(r, { 1, 1, 1, 0 }, 6, "BACKGROUND")
         r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(20, 20); r.icon:SetPoint("LEFT", 8, 0)
         r.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-        r.name = T.Text(r, 12); r.name:SetPoint("LEFT", 36, 0); r.name:SetWidth(330); r.name:SetWordWrap(false)
-        r.qty = T.Text(r, 12, { justify = "RIGHT" }); r.qty:SetPoint("RIGHT", -492, 0)
-        r.unit = T.Text(r, 12, { justify = "RIGHT", color = C.muted }); r.unit:SetPoint("RIGHT", -372, 0)
-        r.src = T.Text(r, 10, { bold = true }); r.src:SetPoint("LEFT", r, "RIGHT", -362, 0)
-        r.buy = T.Text(r, 12, { justify = "RIGHT", color = C.muted }); r.buy:SetPoint("RIGHT", -250, 0)
-        r.profit = T.Text(r, 12, { justify = "RIGHT" }); r.profit:SetPoint("RIGHT", -130, 0)
+        r.name = T.Text(r, 12); r.name:SetPoint("LEFT", 36, 0); r.name:SetWidth(290); r.name:SetWordWrap(false)
+        r.qty = T.Text(r, 12, { justify = "RIGHT" }); r.qty:SetPoint("RIGHT", -552, 0)
+        r.unit = T.Text(r, 12, { justify = "RIGHT", color = C.muted }); r.unit:SetPoint("RIGHT", -432, 0)
+        r.src = T.Text(r, 10, { bold = true }); r.src:SetPoint("LEFT", r, "RIGHT", -422, 0)
+        r.buy = T.Text(r, 12, { justify = "RIGHT", color = C.muted }); r.buy:SetPoint("RIGHT", -310, 0)
+        r.profit = T.Text(r, 12, { justify = "RIGHT" }); r.profit:SetPoint("RIGHT", -190, 0)
+        r.gain = T.Text(r, 12, { justify = "RIGHT" }); r.gain:SetPoint("RIGHT", -120, 0)
         r.total = T.Text(r, 13, { bold = true, justify = "RIGHT" }); r.total:SetPoint("RIGHT", -12, 0)
         r:SetScript("OnEnter", function(self)
             self.hl:SetColor({ 1, 1, 1, 0.04 })
@@ -229,7 +258,8 @@ function S.BuildPage(page)
                     GameTooltip:AddDoubleLine((Tr("Still held: %d, they cost")):format(row.nBought), M(row.buy * row.nBought), 0.7, 0.7, 0.7, 1, 1, 1)
                     if tr.deposits > 0 then GameTooltip:AddDoubleLine(Tr("AH deposits lost"), M(tr.deposits), 0.7, 0.7, 0.7, 1, 1, 1) end
                     if row.profit then
-                        GameTooltip:AddDoubleLine(Tr("If sold now"), ns.FormatMoney(row.profit, { iconSize = 11, sign = true, color = true }), 0.7, 0.7, 0.7, 1, 1, 1)
+                        GameTooltip:AddDoubleLine(Tr("If sold now"), ns.FormatMoney(row.profit, { iconSize = 11, sign = true, color = true })
+                            .. (row.gain and ("  (" .. GainColored(row.gain) .. ")") or ""), 0.7, 0.7, 0.7, 1, 1, 1)
                     end
                 else
                     GameTooltip:AddLine(Tr("All the units you bought are sold: what you hold was looted or crafted."), 0.6, 0.6, 0.6, true)
@@ -285,6 +315,7 @@ function S.BuildPage(page)
                 -- Never bought (looted, crafted): nothing in these two columns.
                 r.buy:SetText(row.buy and Money(row.buy) or "")
                 r.profit:SetText(row.profit and ns.FormatMoney(row.profit, { iconSize = 11, short = true, sign = true, color = true }) or "")
+                r.gain:SetText(GainColored(row.gain))
                 r.total:SetText(row.unit and Money(row.total, 12) or "|cff615f5c—|r")
                 r:Show()
             else
@@ -309,8 +340,9 @@ function S.BuildPage(page)
         if unpriced > 0 then sub = sub .. (Tr("  ·  %d without a price")):format(unpriced) end
         self.sub:SetText(sub)
         S.RecordValue(total)
-        local held = S.InStockProfit(rows)
-        self.trade:SetText(held and (Tr("Profit in stock: %s")):format(ns.FormatMoney(held, { iconSize = 11, short = true, sign = true, color = true })) or "")
+        local held, gain = S.InStockProfit(rows)
+        self.trade:SetText(held and ((Tr("Profit in stock: %s")):format(ns.FormatMoney(held, { iconSize = 11, short = true, sign = true, color = true }))
+            .. (gain and ("  (" .. GainColored(gain) .. ")") or "")) or "")
         self.empty:SetText(#rows == 0 and Tr("Nothing recorded yet: open your bags and your bank on each character.")
             or Tr("Nothing here."))
         self.empty:SetShown(#data == 0)

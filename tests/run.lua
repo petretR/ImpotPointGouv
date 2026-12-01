@@ -1085,7 +1085,11 @@ Check("stock: what you bought and still hold: buy price, profit after lost depos
     local row
     for _, r in ipairs(S.Rows()) do if r.id == 987663 then row = r end end
     Assert(row.nBought == 5 and row.buy == 100 and row.profit == row.unit * 5 - 500 - 50, "profit on the 5 bought units held, after deposits")
-    Assert(S.InStockProfit() ~= nil, "in-stock total")
+    Assert(row.cost == 550 and math.abs(row.gain - row.profit / 550) < 1e-9, "gain: profit / (paid + deposits lost)")
+    local held, gain = S.InStockProfit()
+    Assert(held ~= nil and gain ~= nil, "in-stock total and its gain")
+    Assert(S.FmtGain(0.35) == "+35 %" and S.FmtGain(-0.124) == "−12 %" and S.FmtGain(0.005) == "+0.5 %"
+        and S.FmtGain(0.0001) == "0 %" and S.FmtGain(1.5) == "+150 %", "gain format: " .. S.FmtGain(0.005))
     -- Sold to a vendor: a sale too (2 of the 5 bought units held).
     table.insert(ns.db.tx, { t = t - 50, k = "vendor_sell", i = "Item 987663", q = 2, a = 200 })
     tr = ns.Origins.Trading().items["Item 987663"]

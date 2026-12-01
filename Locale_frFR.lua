@@ -570,6 +570,8 @@ ns.AddLocale("frFR", {
     ["All the units you bought are sold: what you hold was looted or crafted."] = "Toutes les unités achetées sont vendues : ce que tu as a été ramassé ou fabriqué.",
     ["Bought at"] = "Prix d'achat",
     ["Bought: %d, average"] = "Acheté : %d, en moyenne",
+    ["Gain"] = "Gain",
+    ["Gain: that profit as a % of what they cost you (price paid + deposits lost)."] = "Gain : ce profit en % de ce qu'elles t'ont coûté (prix payé + dépôts perdus).",
     ["If sold now"] = "Si vendu maintenant",
     ["In the mail to your characters"] = "En route vers tes persos",
     ["Items with no AH price and no vendor price: scan the AH, or the game has not loaded them yet."] = "Objets sans prix HV ni prix marchand : scanne l'HV, ou le jeu ne les a pas encore chargés.",
