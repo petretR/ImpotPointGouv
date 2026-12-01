@@ -9,13 +9,15 @@ local S = {}
 ns.Stock = S
 
 -- Value of one unit: price, source ("ah" | "vendor"), or nil if no price is known.
-function S.Unit(id)
+-- basis (Watched list): the AH price chosen, "days" | "today" | "now" (P.PriceOn); none: the cautious
+-- value, the lower of the usual and the current price (P.AHValue).
+function S.Unit(id, basis)
     local vs = P.VendorSell(id) or 0
     if I.IsBound(id) then
         if vs > 0 then return vs, "vendor" end
         return nil
     end
-    local ah = P.AHValue(id)
+    local ah = basis and P.PriceOn(id, basis) or P.AHValue(id)
     local net = ah and math.floor(ah * 0.95) or 0
     if net > 0 and net >= vs then return net, "ah" end
     if vs > 0 then return vs, "vendor" end
@@ -44,11 +46,11 @@ end
 --   deposits (AH deposits lost relisting it), cost (paid + deposits), profit (total - cost), and
 --   gain: the % on the units bought at the AH only (their value minus what they cost and their share of
 --   the deposits, over that cost); nil if none were bought at the AH.
-function S.Rows()
+function S.Rows(basis)
     local rows, total, n, unpriced = {}, 0, 0, 0
     local lost = ns.Origins and ns.Origins.Trading().lost or {}
     for id, q in pairs(I.AllStock()) do
-        local unit, src = S.Unit(id)
+        local unit, src = S.Unit(id, basis)
         local v = unit and unit * q.total or 0
         local row = { id = id, q = q, unit = unit, src = src, total = v, watched = S.IsWatched(id) }
         if row.watched then
@@ -149,6 +151,12 @@ end
 local ROWS = 14
 -- All, or Watched: the items you chose to follow (right-click > Watch), with their profit.
 local FILTERS = { { "all", "All" }, { "watch", "Watched" } }
+-- AH price used in the Watched list (pills left of the filters).
+local BASES = {
+    { "days", "5 days", "Median of the usual price over the last 5 days: steady, a spike does not move it." },
+    { "today", "Today", "Today's usual price: the median of today's lowest listings." },
+    { "now", "Now", "The lowest listing at your last scan: follows the market right away, spikes included." },
+}
 -- Column positions (from the right): All has no buy price, profit or gain.
 local LAYOUT = {
     all = { name = 420, qty = -330, unit = -210, total = -20 },
@@ -178,6 +186,7 @@ function S.BuildPage(page)
     page.sub = T.Text(page, 11, { color = C.muted })
     page.sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -2)
     page.filter = (ns.db.settings.stockFilter == "watch" or ns.db.settings.stockFilter == "ah") and "watch" or "all"
+    page.basis = ns.db.settings.stockBasis or "days"
     page.sort = ns.db.settings.stockSort or "total"
     page.offset = 0
     page.fb = {}
@@ -190,6 +199,19 @@ function S.BuildPage(page)
         if prev then b:SetPoint("RIGHT", prev, "LEFT", -6, 0) else b:SetPoint("TOPRIGHT", 0, 0) end
         prev = b
         page.fb[d[1]] = b
+    end
+    -- Watched list: which AH price values the items (left of All / Watched).
+    page.bb = {}
+    local bprev
+    for i = #BASES, 1, -1 do
+        local d = BASES[i]
+        local b = T.Button(page, Tr(d[2]), 64, 26, function()
+            page.basis = d[1]; ns.db.settings.stockBasis = d[1]; page:Refresh()
+        end, "pill")
+        if bprev then b:SetPoint("RIGHT", bprev, "LEFT", -6, 0) else b:SetPoint("RIGHT", prev, "LEFT", -18, 0) end
+        b.tooltip = Tr(d[3])
+        bprev = b
+        page.bb[d[1]] = b
     end
     -- Profit of the watched items (Watched list only).
     page.trade = T.Text(page, 11, { justify = "RIGHT" })
@@ -394,9 +416,12 @@ function S.BuildPage(page)
         if not watch and (self.sort == "buy" or self.sort == "profit" or self.sort == "gain") then self.sort = "total" end
         self:Layout()
         self:Heads()
+        for k, b in pairs(self.bb) do b:SetShown(watch); b:SetSelected(k == self.basis) end
         local rows, total, n, unpriced = S.Rows()
+        -- Watched: valued at the AH price chosen.
+        local shown = watch and S.Rows(self.basis) or rows
         local data = {}
-        for _, row in ipairs(rows) do
+        for _, row in ipairs(shown) do
             local f = self.filter
             if f == "all" or (f == "watch" and row.watched) then data[#data + 1] = row end
         end

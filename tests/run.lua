@@ -1114,6 +1114,21 @@ Check("stock: Watched list, profit with looted units at 0 and lost deposits; All
     local f = Rows()[987664]
     Assert(f.cost == 90 and f.profit == f.total - 90 and f.gain == nil, "looted + deposits: profit after deposits, no %")
     b[987664] = nil; S.SetWatched(987664, false)
+    -- Price basis: 5 days (steady), today, now (latest scan). A day at 1s, then today 1s then a spike to 4s.
+    local P = ns.Prices
+    local pid = 987666
+    P.Record(pid, 100, 50, true)
+    Advance(86400); P.Record(pid, 100, 50, true)
+    Advance(3600); P.Record(pid, 100, 50, true)
+    Advance(3600); P.Record(pid, 400, 10, true)
+    Assert(P.PriceOn(pid, "now") == 400, "now: the last scan: " .. tostring(P.PriceOn(pid, "now")))
+    local today, days = P.PriceOn(pid, "today"), P.PriceOn(pid, "days")
+    Assert(today and today < 400 and days and days < 400, ("today %s, 5 days %s: the spike does not count"):format(tostring(today), tostring(days)))
+    b[pid] = 2
+    S.SetWatched(pid, true)
+    Assert(S.Rows("now")[1] and (function() for _, r in ipairs(S.Rows("now")) do if r.id == pid then return r.unit == math.floor(400 * 0.95) end end end)(),
+        "Watched at the latest price")
+    b[pid] = nil; S.SetWatched(pid, false)
     -- Sold to a vendor: a sale too (2 of the 5 bought units held).
     table.insert(ns.db.tx, { t = t - 50, k = "vendor_sell", i = "Item 987663", q = 2, a = 200 })
     Assert(ns.Origins.Trading().items["Item 987663"].heldN == 3, "vendor sale")
@@ -1126,6 +1141,7 @@ Check("stock: Watched list, profit with looted units at 0 and lost deposits; All
     sp.filter = "all"; ns.UI.Refresh()
     Assert(not sp.headBy.buy:IsShown() and not sp.headBy.profit:IsShown() and not sp.headBy.gain:IsShown(), "All: no profit columns")
     Assert(not sp.rows[1].profit:IsShown() and not sp.trade.tip:IsShown(), "All: no profit")
+    Assert(not sp.bb.days:IsShown(), "All: no price pills")
     -- Right-click in All: Watch / Stop watching.
     local r1 = sp.rows[1]
     local id1, was = r1.row.id, r1.row.watched
@@ -1137,6 +1153,8 @@ Check("stock: Watched list, profit with looted units at 0 and lost deposits; All
     S.SetWatched(id1, was)
     sp.filter = "watch"; ns.UI.Refresh()
     Assert(sp.headBy.profit:IsShown() and sp.headBy.gain:IsShown(), "Watched: profit columns")
+    Assert(sp.bb.days:IsShown() and sp.bb.now:IsShown() and sp.bb[sp.basis].selected, "Watched: price pills")
+    sp.basis = "now"; ns.UI.Refresh(); sp.basis = "days"
     for _, r in ipairs(sp.data) do Assert(r.watched, "Watched shows an item not watched: " .. r.id) end
     Assert(#sp.data == 4 and sp.trade.tip:IsShown(), "the 4 watched items and their profit")
     ns.db.stockWatch = {}

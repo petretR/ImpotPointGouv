@@ -292,6 +292,32 @@ function P.AHValue(id)
     return m
 end
 
+-- AH price on a chosen basis (Stock tab, Watched list). Falls back to the next one when it has no data:
+--   "days"  5-day price: median of the usual price of the last 5 days seen (over 10 days at most)
+--   "today" today's usual price: median of today's lowest prices (one odd listing does not move it)
+--   "now"   latest price: the lowest listing at the last scan (2 days old at most)
+function P.PriceOn(id, basis)
+    local e = P.Entry(id)
+    if not e then return nil end
+    local now = time()
+    local today = math.floor(now / 86400)
+    if basis == "now" and e.cur and e.t and now - e.t < 2 * 86400 then return e.cur end
+    local days = Store.Days(e, today - 10)
+    if basis ~= "days" then
+        local last = days[#days]
+        local v = last and last[1] == today and DayValue(last)
+        if v then return v end
+    end
+    local vals = {}
+    for i = #days, math.max(1, #days - 4), -1 do
+        local v = DayValue(days[i])
+        if v then vals[#vals + 1] = v end
+    end
+    if #vals > 0 then return math.floor(Store.Median(vals)) end
+    if e.cur and e.t and now - e.t < 2 * 86400 then return e.cur end
+    return P.Market(id)
+end
+
 function P.Age(id)
     local e = P.Entry(id)
     return e and e.t and (time() - e.t) or nil
