@@ -129,7 +129,7 @@ function I.ScanMail()
 end
 
 -- Items sent to one of your characters, not yet read in their mailbox: ns.db.transit[charKey][itemID].
--- WoW Forever names have a first and a last name ("Bumble Bank"), and UnitName only gives the first one:
+-- WoW Forever names have a first and a last name ("Jean Banque"), and UnitName only gives the first one:
 -- the recipient is matched against each character's full name, then against a first name only one of
 -- your characters has.
 local function OwnCharKey(recipient)

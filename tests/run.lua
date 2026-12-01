@@ -1079,25 +1079,25 @@ Check("items mailed to an alt count right away, the alt matched by its full name
     local I = ns.Inventory
     local saved = {}
     for k, v in pairs(ns.db.chars) do saved[k] = v end
-    ns.db.chars["Player-1-ALT"] = { name = "Bumble", full = "Bumble Bank" }
-    ns.db.chars["Player-1-ALT2"] = { name = "Bumble", full = "Bumble Bitty" }
+    ns.db.chars["Player-1-ALT"] = { name = "Jean", full = "Jean Banque" }
+    ns.db.chars["Player-1-ALT2"] = { name = "Jean", full = "Jean Petit" }
     ns.db.transit = {}
-    Assert(I._OwnCharKey("Bumble Bank") == "Player-1-ALT" and I._OwnCharKey("bumble bitty-Realm") == "Player-1-ALT2", "full names")
-    Assert(I._OwnCharKey("Bumble") == nil, "a first name two characters share: unknown")
+    Assert(I._OwnCharKey("Jean Banque") == "Player-1-ALT" and I._OwnCharKey("jean petit-Realm") == "Player-1-ALT2", "full names")
+    Assert(I._OwnCharKey("Jean") == nil, "a first name two characters share: unknown")
     Assert(I._OwnCharKey("Someone Else") == nil, "not one of yours")
-    -- The Send tab sends 20 of item 500 to Bumble Bank: in transit right away.
+    -- The Send tab sends 20 of item 500 to Jean Banque: in transit right away.
     bags[0] = { { itemID = 500, stackCount = 20 } }
     ClearCursor(); ClearSendMail()
     Fire("MAIL_SHOW")
     RunTimers(1)
-    Assert(ns.Routine.SendTo("Bumble Bank", { [500] = 20 }), "send refused")
+    Assert(ns.Routine.SendTo("Jean Banque", { [500] = 20 }), "send refused")
     RunTimers(5)
     Assert(ns.db.transit["Player-1-ALT"] and ns.db.transit["Player-1-ALT"][500] == 20, "not in transit")
     Assert(I.AllStock()[500] and I.AllStock()[500].transit == 20, "not in the stock")
     -- A letter without attachments afterwards: nothing more.
     ClearSendMail()
     Fire("MAIL_SEND_INFO_UPDATE")
-    SendMail("Bumble Bank", "hi", "")
+    SendMail("Jean Banque", "hi", "")
     RunTimers(1)
     Assert(ns.db.transit["Player-1-ALT"][500] == 20, "counted again")
     -- The alt opens its mailbox: no longer in transit (it is in the alt's mail).
