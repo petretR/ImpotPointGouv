@@ -287,20 +287,21 @@ local function BuildBilan(page)
         if not worth then
             self.chartTitle:SetText(Tr("Cumulative AH profit"))
             self.chart:SetData(L.AHProfitSeries(t0, time(), N), { zeroLine = true, color = C.pos, hideFlat = true,
-                emptyText = "No AH activity in this period.\nSell, buy, post: it all gets counted here." })
+                emptyText = Tr("No AH activity in this period.\nSell, buy, post: it all gets counted here.") })
         else
             self.chartTitle:SetText(Tr("Net worth"))
             local pts = L.WorthSeries(t0, time(), N, withGold, withStock)
+            local goldEmpty = Tr("The tax office just opened your file.\nThe curve will grow as you earn and spend.")
             if withGold and withStock then
                 self.chart:SetData(pts, { color = STOCK_COLOR, lowerColor = C.gold, hideFlat = true,
                     stackLabels = { total = Tr("Net worth"), lower = Tr("Gold"), upper = Tr("Stock"), upperMissing = Tr("not recorded yet") },
-                    emptyText = "The tax office just opened your file.\nThe curve will grow as you earn and spend." })
+                    emptyText = goldEmpty })
             elseif withStock then
                 self.chart:SetData(pts, { color = STOCK_COLOR, hideFlat = true,
-                    emptyText = "The stock value is recorded once an hour from now on.\nThe curve starts at the first recording." })
+                    emptyText = Tr("The stock value is recorded once an hour from now on.\nThe curve starts at the first recording.") })
             else
                 self.chart:SetData(pts, { hideFlat = true,
-                    emptyText = "The tax office just opened your file.\nThe curve will grow as you earn and spend." })
+                    emptyText = goldEmpty })
             end
         end
 
