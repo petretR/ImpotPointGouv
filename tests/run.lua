@@ -1093,6 +1093,15 @@ Check("stock: Watched list, profit with looted units at 0 and lost deposits; All
     Assert(held ~= nil and gain ~= nil, "total and its gain")
     Assert(S.FmtGain(0.35) == "+35 %" and S.FmtGain(-0.124) == "−12 %" and S.FmtGain(0.005) == "+0.5 %"
         and S.FmtGain(0.0001) == "0 %" and S.FmtGain(1.5) == "+150 %", "gain format: " .. S.FmtGain(0.005))
+    -- Looted, relisted and expired: the deposit lost comes off the profit, but no % (nothing was paid for it).
+    b[987664] = 3
+    S.SetWatched(987664, true)
+    table.insert(ns.db.loot, { t = t - 400, id = 987664, i = "Item 987664", n = 3, s = "l" })
+    table.insert(ns.db.tx, { t = t - 300, k = "ah_deposit", i = "Item 987664", q = 3, a = -90 })
+    table.insert(ns.db.tx, { t = t - 200, k = "ah_expired", i = "Item 987664", q = 3, a = 0 })
+    local f = Rows()[987664]
+    Assert(f.cost == 90 and f.profit == f.total - 90 and f.gain == nil, "looted + deposits: profit after deposits, no %")
+    b[987664] = nil; S.SetWatched(987664, false)
     -- Sold to a vendor: a sale too (2 of the 5 bought units held).
     table.insert(ns.db.tx, { t = t - 50, k = "vendor_sell", i = "Item 987663", q = 2, a = 200 })
     Assert(ns.Origins.Trading().items["Item 987663"].heldN == 3, "vendor sale")

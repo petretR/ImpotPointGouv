@@ -56,7 +56,9 @@ function S.Rows()
             row.cost = math.floor((buy and buy * nb or 0) + row.deposits + 0.5)
             if unit then
                 row.profit = v - row.cost
-                row.gain = row.cost > 0 and row.profit / row.cost or nil
+                -- A % only against money paid for the item: deposits alone (looted items relisted) would
+                -- give a meaningless +2000 %.
+                row.gain = (nb and row.cost > 0) and row.profit / row.cost or nil
             end
         end
         rows[#rows + 1] = row
@@ -71,10 +73,16 @@ end
 function S.InStockProfit(rows)
     local total, cost, any = 0, 0, false
     for _, row in ipairs(rows or S.Rows()) do
-        if row.profit then total, cost, any = total + row.profit, cost + (row.cost or 0), true end
+        if row.profit then
+            total, any = total + row.profit, true
+            if row.nBought then cost = cost + (row.cost or 0) end
+        end
     end
     if not any then return nil end
-    return total, cost > 0 and total / cost or nil
+    -- % on what was paid for the items bought (their profit over their cost).
+    local paidProfit = 0
+    for _, row in ipairs(rows or S.Rows()) do if row.profit and row.nBought then paidProfit = paidProfit + row.profit end end
+    return total, cost > 0 and paidProfit / cost or nil
 end
 -- "+35 %", "−12 %", "+0.5 %" (one decimal under 10 %).
 function S.FmtGain(g)
@@ -186,7 +194,7 @@ function S.BuildPage(page)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:AddLine(Tr("Profit on what you watch"), 1, 1, 1)
         GameTooltip:AddLine(Tr("What the watched items you hold are worth now, minus what they cost: the price paid for the units you bought, 0 for those you looted or crafted, and the AH deposits lost relisting them."), 0.8, 0.8, 0.8, true)
-        GameTooltip:AddLine(Tr("Gain: that profit as a % of what they cost."), 0.8, 0.8, 0.8, true)
+        GameTooltip:AddLine(Tr("Gain: that profit as a % of what they cost, for the items you bought (none for what you only looted or crafted)."), 0.8, 0.8, 0.8, true)
         GameTooltip:AddLine(Tr("Units sold go oldest first."), 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
     end)

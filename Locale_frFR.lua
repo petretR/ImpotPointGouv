@@ -569,7 +569,7 @@ ns.AddLocale("frFR", {
     ["Bought at"] = "Prix d'achat",
     ["Bought, still held: %d, average"] = "Acheté, encore en stock : %d, en moyenne",
     ["Gain"] = "Gain",
-    ["Gain: that profit as a % of what they cost."] = "Gain : ce profit en % de ce qu'ils ont coûté.",
+    ["Gain: that profit as a % of what they cost, for the items you bought (none for what you only looted or crafted)."] = "Gain : ce profit en % de ce qu'ils ont coûté, pour les objets achetés (aucun pour ce que tu as seulement ramassé ou fabriqué).",
     ["If sold now"] = "Si vendu maintenant",
     ["In the mail to your characters"] = "En route vers tes persos",
     ["Listed at the AH"] = "En vente à l'HV",
