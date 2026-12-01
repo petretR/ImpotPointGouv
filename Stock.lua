@@ -59,6 +59,35 @@ function S.InStockProfit(rows)
     return any and total or nil
 end
 
+-- Stock value over time, for the Overview's Net worth chart (gold + stock): one point an hour (the
+-- hour's last value), a year at most. Recorded when the Overview or the Stock tab draws, and every
+-- 30 minutes. The past before the first point is unknown (prices and holdings then were not kept).
+local HOUR, KEEP = 3600, 366 * 86400
+function S.RecordValue(v)
+    if v == nil then v = S.Value() end
+    if not v then return end
+    ns.db.stockValue = ns.db.stockValue or {}
+    local h, now = ns.db.stockValue, time()
+    local last = h[#h]
+    if last and math.floor(last[1] / HOUR) == math.floor(now / HOUR) then
+        last[1], last[2] = now, v
+    else
+        h[#h + 1] = { now, v }
+    end
+    while h[1] and h[1][1] < now - KEEP do table.remove(h, 1) end
+end
+-- Stock value at time t (the last point at or before it), or nil before the first point.
+function S.ValueAt(t)
+    local h = ns.db.stockValue or {}
+    if not h[1] or t < h[1][1] then return nil end
+    local lo, hi = 1, #h
+    while lo < hi do
+        local mid = math.floor((lo + hi + 1) / 2)
+        if h[mid][1] <= t then lo = mid else hi = mid - 1 end
+    end
+    return h[lo][2]
+end
+
 -- For the Overview card. Items with no price yet whose info the game has not loaded are requested,
 -- so their vendor price arrives and the card catches up (see the redraw below).
 function S.Value()
@@ -279,6 +308,7 @@ function S.BuildPage(page)
         local sub = (Tr("%d items  ·  %d kinds  ·  worth %s")):format(n, #rows, Money(total))
         if unpriced > 0 then sub = sub .. (Tr("  ·  %d without a price")):format(unpriced) end
         self.sub:SetText(sub)
+        S.RecordValue(total)
         local held = S.InStockProfit(rows)
         self.trade:SetText(held and (Tr("Profit in stock: %s")):format(ns.FormatMoney(held, { iconSize = 11, short = true, sign = true, color = true })) or "")
         self.empty:SetText(#rows == 0 and Tr("Nothing recorded yet: open your bags and your bank on each character.")
@@ -310,6 +340,9 @@ ev:SetScript("OnEvent", function(_, _, id, success)
         if ShowsStock() then ns.UI.Refresh() end
     end)
 end)
+-- Every 30 minutes: a point for the Overview's Net worth chart.
+C_Timer.NewTicker(1800, function() if ns.db then S.RecordValue() end end)
+
 local invPend
 ns.On("INVENTORY_CHANGED", function()
     if invPend or not ShowsStock() then return end

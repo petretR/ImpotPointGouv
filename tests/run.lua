@@ -1103,5 +1103,30 @@ Check("stock: what you bought and still hold: buy price, profit after lost depos
     ns.db.vendor[987661] = nil
 end)
 
+Check("overview: net worth chart, gold + the stock value recorded hourly", function()
+    local S, L, UI = ns.Stock, ns.Ledger, ns.UI
+    ns.db.stockValue = {}
+    Assert(#L.NetWorthSeries(time() - 3600, time(), 10) == 0, "no stock value recorded: nothing")
+    S.RecordValue(500)
+    S.RecordValue(700) -- same hour: replaces
+    Assert(#ns.db.stockValue == 1 and ns.db.stockValue[1][2] == 700, "one point an hour")
+    Advance(3600)
+    S.RecordValue(900)
+    Assert(#ns.db.stockValue == 2, "next hour: a new point")
+    Assert(S.ValueAt(ns.db.stockValue[1][1] - 1) == nil and S.ValueAt(ns.db.stockValue[1][1] + 10) == 700
+        and S.ValueAt(time()) == 900, "value at a time")
+    local pts = L.NetWorthSeries(time() - 7200, time(), 20)
+    Assert(#pts > 0 and pts[1][1] >= ns.db.stockValue[1][1], "nothing before the first stock value")
+    Assert(pts[#pts][2] == L.TotalMoney() + S.Value(), "ends at gold + stock now")
+    UI.Toggle("bilan")
+    ns.db.settings.chartMode = "networth"
+    UI.Refresh()
+    local page = UI._pages.bilan
+    Assert(page.modeButtons.networth.selected, "Net worth view selected")
+    ns.db.settings.chartMode = "balance"
+    ns.db.stockValue = {}
+    UI.Refresh()
+end)
+
 print(("\n%d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end

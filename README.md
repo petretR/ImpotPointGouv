@@ -15,7 +15,7 @@ Open the main window with the minimap button or `/ipg`. A setup guide shows up o
 
 ### Overview & history
 - Every gold change is recorded and sorted: AH sales and purchases, deposits, vendor, quests, loot, mail, repairs, training, travel.
-- Total gold across characters, trading result, stock value, gold-over-time chart.
+- Total gold across characters, trading result, stock value, chart of your gold, your net worth (gold + stock value, recorded once an hour) or your AH profit over time.
 - Vendor sales keep the item sold (quality, item level, bound or not, AH value at the time), loot is logged with zone and source, and play time is counted per zone and per level. `/ipg sold` shows what you vendored this week and what was worth more at the AH.
 
 ### Lists

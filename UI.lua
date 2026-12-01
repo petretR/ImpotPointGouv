@@ -173,7 +173,7 @@ local function BuildBilan(page)
     chartCard:SetPoint("BOTTOMRIGHT", -(rightW + gap), 0)
     page.chartTitle = CardTitle(chartCard, "Gold over time")
     page.modeButtons = {}
-    local modes = { { "balance", "Gold" }, { "ahprofit", "AH profit" } }
+    local modes = { { "balance", "Gold" }, { "networth", "Net worth" }, { "ahprofit", "AH profit" } }
     prev = nil
     for i = #modes, 1, -1 do
         local m = modes[i]
@@ -243,6 +243,7 @@ local function BuildBilan(page)
         c[2].value:SetText(ns.FormatMoney(st.trade, { sign = true, color = true, iconSize = 16 }))
         c[2].sub:SetText(Tr("bought ") .. ns.FormatMoney(-st.bought, { iconSize = 10 }) .. Tr("  ·  fees ") .. ns.FormatMoney(st.fees, { iconSize = 10 }))
         local sv, sn = UI.StockValue()
+        ns.Stock.RecordValue(sv) -- a point for the Net worth chart (one an hour)
         c[3].value:SetText(ns.FormatMoney(sv, { iconSize = 16 }))
         c[3].sub:SetText(sn > 0 and (Tr("%d items, all characters, at today's prices")):format(sn) or "nothing in stock")
         c[4].value:SetText(ns.FormatMoney(st.sold, { iconSize = 16 }))
@@ -259,7 +260,11 @@ local function BuildBilan(page)
         local mode = ns.db.settings.chartMode
         for k, b in pairs(self.modeButtons) do b:SetSelected(k == mode) end
         local N = 90
-        if mode == "ahprofit" then
+        if mode == "networth" then
+            self.chartTitle:SetText(Tr("Net worth: gold + stock"))
+            self.chart:SetData(L.NetWorthSeries(t0, time(), N), { hideFlat = true,
+                emptyText = "Net worth starts now: the stock value is recorded once an hour.\nGold alone is in the Gold view." })
+        elseif mode == "ahprofit" then
             self.chartTitle:SetText(Tr("Cumulative AH profit"))
             self.chart:SetData(L.AHProfitSeries(t0, time(), N), { zeroLine = true, color = C.pos, hideFlat = true,
                 emptyText = "No AH activity in this period.\nSell, buy, post: it all gets counted here." })
@@ -789,7 +794,7 @@ ns.On("LEDGER_CHANGED", function()
 end)
 
 function UI.Current() return current end
-UI._tabs = tabs -- for tests
+UI._tabs, UI._pages = tabs, pages -- for tests
 
 function UI.Toggle(page)
     if not frame then Build() end

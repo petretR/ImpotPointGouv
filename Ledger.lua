@@ -565,6 +565,21 @@ function L.BalanceSeries(t0, t1, n)
     return pts
 end
 
+-- Net worth over the period: gold on every character + the value of everything in stock. Only from
+-- the first stock value recorded (before it, the stock is unknown). The last point is now.
+function L.NetWorthSeries(t0, t1, n)
+    local gold, pts = L.BalanceSeries(t0, t1, n), {}
+    for _, p in ipairs(gold) do
+        local sv = ns.Stock and ns.Stock.ValueAt(p[1])
+        if sv then pts[#pts + 1] = { p[1], p[2] + sv } end
+    end
+    if pts[#pts] and ns.Stock then
+        local now = ns.Stock.Value()
+        pts[#pts][2] = L.TotalMoney() + now
+    end
+    return pts
+end
+
 -- Cumulative AH profit over the period.
 function L.AHProfitSeries(t0, t1, n)
     local pts = {}
@@ -632,6 +647,7 @@ end
 function L.Reset()
     wipe(ns.db.tx)
     wipe(ns.db.snaps)
+    if ns.db.stockValue then wipe(ns.db.stockValue) end
     wipe(ns.db.chars)
     started = false
     lastMoney = nil

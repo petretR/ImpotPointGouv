@@ -98,6 +98,7 @@ ns.AddLocale("frFR", {
     ["Min profit per craft"] = "Profit mini par craft",
     ["Minimap button"] = "Bouton de la minicarte",
     ["Modules"] = "Modules",
+    ["Net worth: gold + stock"] = "Valeur nette : or + stock",
     ["No gold movement in this period."] = "Aucun mouvement d'or sur la période.",
     ["No transactions yet."] = "Aucune transaction pour l'instant.",
     ["Off"] = "Non",
