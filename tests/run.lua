@@ -1088,7 +1088,19 @@ Check("stock: Watched list, profit with looted units at 0 and lost deposits; All
     local row = Rows()[987663]
     Assert(row.nBought == 5 and row.buy == 100 and row.farmedN == 0 and row.cost == 600 and row.profit == row.unit * 5 - 600,
         "profit after deposits: " .. tostring(row.profit))
-    Assert(math.abs(row.gain - row.profit / 600) < 1e-9, "gain: profit / (paid + deposits lost)")
+    -- Gain on the 5 units bought at the AH: cost 5s + their share of the deposits (all 5 held units: 1s).
+    Assert(math.abs(row.gain - (row.unit * 5 - 600) / 600) < 1e-9, "gain on the AH units")
+    -- Bought 2 at the AH for 1s each, looted 6: the gain is on the 2 bought units only.
+    b[987665] = 8
+    S.SetWatched(987665, true)
+    table.insert(ns.db.tx, { t = t - 500, k = "ah_buy", i = "Item 987665", q = 2, a = -200 })
+    table.insert(ns.db.loot, { t = t - 450, id = 987665, i = "Item 987665", n = 6, s = "l" })
+    local m = Rows()[987665]
+    Assert(m.profit == m.total - 200 and m.ahCost == 200 and m.ahProfit == m.unit * 2 - 200, "AH units: value - cost")
+    Assert(math.abs(m.gain - (m.unit * 2 - 200) / 200) < 1e-9, "gain on the 2 bought units, not the 6 looted")
+    b[987665] = nil; S.SetWatched(987665, false)
+    -- Bought at a vendor only: no AH %.
+    Assert(Rows()[987661].gain == nil, "vendor purchase: no AH gain")
     local held, gain = S.InStockProfit(S.Rows())
     Assert(held ~= nil and gain ~= nil, "total and its gain")
     Assert(S.FmtGain(0.35) == "+35 %" and S.FmtGain(-0.124) == "−12 %" and S.FmtGain(0.005) == "+0.5 %"

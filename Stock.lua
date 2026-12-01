@@ -35,12 +35,15 @@ function S.BoughtHeld(id, owned)
     local name = P.Name(id)
     local it = name and ns.Origins and ns.Origins.Trading().items[name]
     if not it or it.heldN <= 0 then return nil end
-    return math.min(it.heldN, owned or it.heldN), it.heldCost / it.heldN
+    local nAh = it.heldAhN > 0 and math.min(it.heldAhN, owned or it.heldAhN) or nil
+    return math.min(it.heldN, owned or it.heldN), it.heldCost / it.heldN, nAh, nAh and it.heldAhCost / it.heldAhN
 end
 
 -- Stock rows: { id, q (detail), unit, src, total, watched }. Watched items also get
 --   buy (average paid for the bought units held), nBought, farmedN (looted or crafted units: cost 0),
---   deposits (AH deposits lost relisting it), cost (paid + deposits), profit (total - cost), gain (profit / cost).
+--   deposits (AH deposits lost relisting it), cost (paid + deposits), profit (total - cost), and
+--   gain: the % on the units bought at the AH only (their value minus what they cost and their share of
+--   the deposits, over that cost); nil if none were bought at the AH.
 function S.Rows()
     local rows, total, n, unpriced = {}, 0, 0, 0
     local lost = ns.Origins and ns.Origins.Trading().lost or {}
@@ -49,16 +52,21 @@ function S.Rows()
         local v = unit and unit * q.total or 0
         local row = { id = id, q = q, unit = unit, src = src, total = v, watched = S.IsWatched(id) }
         if row.watched then
-            local nb, buy = S.BoughtHeld(id, q.total)
+            local nb, buy, nAh, ahAvg = S.BoughtHeld(id, q.total)
             row.nBought, row.buy = nb, buy and math.floor(buy + 0.5)
             row.farmedN = q.total - (nb or 0)
             row.deposits = lost[P.Name(id) or ""] or 0
             row.cost = math.floor((buy and buy * nb or 0) + row.deposits + 0.5)
             if unit then
                 row.profit = v - row.cost
-                -- A % only against money paid for the item: deposits alone (looted items relisted) would
+                -- The % only on the units bought at the AH: looted units (cost 0) or deposits alone would
                 -- give a meaningless +2000 %.
-                row.gain = (nb and row.cost > 0) and row.profit / row.cost or nil
+                if nAh then
+                    local dep = q.total > 0 and row.deposits * nAh / q.total or 0
+                    row.ahCost = ahAvg * nAh + dep
+                    row.ahProfit = unit * nAh - row.ahCost
+                    row.gain = row.ahCost > 0 and row.ahProfit / row.ahCost or nil
+                end
             end
         end
         rows[#rows + 1] = row
@@ -71,18 +79,16 @@ end
 
 -- Profit of the rows given (the Profit column, summed), and its % gain on what they cost; nil if none.
 function S.InStockProfit(rows)
-    local total, cost, any = 0, 0, false
+    local total, cost, ahProfit, any = 0, 0, 0, false
     for _, row in ipairs(rows or S.Rows()) do
         if row.profit then
             total, any = total + row.profit, true
-            if row.nBought then cost = cost + (row.cost or 0) end
+            if row.ahCost then cost, ahProfit = cost + row.ahCost, ahProfit + row.ahProfit end
         end
     end
     if not any then return nil end
-    -- % on what was paid for the items bought (their profit over their cost).
-    local paidProfit = 0
-    for _, row in ipairs(rows or S.Rows()) do if row.profit and row.nBought then paidProfit = paidProfit + row.profit end end
-    return total, cost > 0 and paidProfit / cost or nil
+    -- The % on the units bought at the AH (their profit over their cost).
+    return total, cost > 0 and ahProfit / cost or nil
 end
 -- "+35 %", "−12 %", "+0.5 %" (one decimal under 10 %).
 function S.FmtGain(g)
@@ -194,7 +200,7 @@ function S.BuildPage(page)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:AddLine(Tr("Profit on what you watch"), 1, 1, 1)
         GameTooltip:AddLine(Tr("What the watched items you hold are worth now, minus what they cost: the price paid for the units you bought, 0 for those you looted or crafted, and the AH deposits lost relisting them."), 0.8, 0.8, 0.8, true)
-        GameTooltip:AddLine(Tr("Gain: that profit as a % of what they cost, for the items you bought (none for what you only looted or crafted)."), 0.8, 0.8, 0.8, true)
+        GameTooltip:AddLine(Tr("Gain: on the units bought at the AH only, their value now minus what they cost, as a % of that cost."), 0.8, 0.8, 0.8, true)
         GameTooltip:AddLine(Tr("Units sold go oldest first."), 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
     end)
@@ -307,8 +313,11 @@ function S.BuildPage(page)
                 end
                 if row.deposits > 0 then GameTooltip:AddDoubleLine(Tr("AH deposits lost"), M(row.deposits), 0.7, 0.7, 0.7, 1, 1, 1) end
                 if row.profit then
-                    GameTooltip:AddDoubleLine(Tr("If sold now"), ns.FormatMoney(row.profit, { iconSize = 11, sign = true, color = true })
-                        .. (row.gain and ("  (" .. GainColored(row.gain) .. ")") or ""), 0.7, 0.7, 0.7, 1, 1, 1)
+                    GameTooltip:AddDoubleLine(Tr("If sold now"), ns.FormatMoney(row.profit, { iconSize = 11, sign = true, color = true }), 0.7, 0.7, 0.7, 1, 1, 1)
+                    if row.ahProfit then
+                        GameTooltip:AddDoubleLine(Tr("Of which, units bought at the AH"), ns.FormatMoney(row.ahProfit, { iconSize = 11, sign = true, color = true })
+                            .. (row.gain and ("  (" .. GainColored(row.gain) .. ")") or ""), 0.7, 0.7, 0.7, 1, 1, 1)
+                    end
                 end
             end
             GameTooltip:AddLine(" ")
