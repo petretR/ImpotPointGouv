@@ -22,51 +22,41 @@ function S.Unit(id)
     return nil
 end
 
--- Average buy price of each item, from the history: AH purchases (ns.db.tx, by name) and vendor
--- purchases (ns.db.loot, source "v", at the vendor price). { [name] = { n = units, paid = copper } }.
--- An item never bought was looted (or crafted): no buy price.
-local buyCache = {}
-function S.Bought()
-    local key = #(ns.db.tx or {}) .. ":" .. #(ns.db.loot or {})
-    if buyCache.key == key then return buyCache.v end
-    local out = {}
-    local function Add(name, n, paid)
-        if not name or n <= 0 or paid <= 0 then return end
-        local b = out[name]
-        if not b then b = { n = 0, paid = 0 }; out[name] = b end
-        b.n, b.paid = b.n + n, b.paid + paid
-    end
-    for _, tx in ipairs(ns.db.tx or {}) do
-        if tx.k == "ah_buy" and tx.i then Add(tx.i, (tx.q and tx.q > 0) and tx.q or 1, -(tx.a or 0)) end
-    end
-    for _, e in ipairs(ns.db.loot or {}) do
-        local unit = e.s == "v" and e.id and ns.db.vendor and ns.db.vendor[e.id]
-        if unit and e.i then Add(e.i, e.n or 1, unit * (e.n or 1)) end
-    end
-    buyCache.key, buyCache.v = key, out
-    return out
-end
--- Average price paid for one unit of the item, or nil if it was never bought.
-function S.BuyPrice(id)
+-- What you bought and still hold, from the history (Origins: purchases followed until they are sold,
+-- oldest first). Looted or crafted units have no buy price. Returns
+--   n (bought units held, at most what you own), average paid for them, the item's trading record.
+function S.BoughtHeld(id, owned)
     local name = P.Name(id)
-    local b = name and S.Bought()[name]
-    if b and b.n > 0 then return math.floor(b.paid / b.n + 0.5), b.n end
+    local it = name and ns.Origins and ns.Origins.Trading().items[name]
+    if not it or it.heldN <= 0 then return nil, nil, it end
+    return math.min(it.heldN, owned or it.heldN), it.heldCost / it.heldN, it
 end
 
--- Stock rows: { id, q (detail), unit, src, total, buy (average paid), profit (total - what it cost) }.
+-- Stock rows: { id, q (detail), unit, src, total, buy (average paid for the bought units held),
+-- profit (what those bought units are worth now minus what they cost; nil if none) }.
 function S.Rows()
     local rows, total, n, unpriced = {}, 0, 0, 0
     for id, q in pairs(I.AllStock()) do
         local unit, src = S.Unit(id)
         local v = unit and unit * q.total or 0
-        local buy = S.BuyPrice(id)
-        local profit = (buy and unit) and (v - buy * q.total) or nil
-        rows[#rows + 1] = { id = id, q = q, unit = unit, src = src, total = v, buy = buy, profit = profit }
+        local nb, buy = S.BoughtHeld(id, q.total)
+        local profit = (nb and unit) and math.floor(unit * nb - buy * nb + 0.5) or nil
+        rows[#rows + 1] = { id = id, q = q, unit = unit, src = src, total = v, buy = buy and math.floor(buy + 0.5), profit = profit, nBought = nb }
         total = total + v
         n = n + q.total
         if not unit then unpriced = unpriced + 1 end
     end
     return rows, math.floor(total), n, unpriced
+end
+
+-- Totals from what you bought: made on the units sold (after deposits), and the profit on those still
+-- held (the Profit column, summed). nil if nothing was ever bought.
+function S.TradingTotals(rows)
+    local tr = ns.Origins and ns.Origins.Trading()
+    if not tr or not next(tr.items) then return nil end
+    local held = 0
+    for _, row in ipairs(rows or S.Rows()) do held = held + (row.profit or 0) end
+    return math.floor(tr.total.realized + 0.5), held
 end
 
 -- For the Overview card. Items with no price yet whose info the game has not loaded are requested,
@@ -114,6 +104,20 @@ function S.BuildPage(page)
         prev = b
         page.fb[d[1]] = b
     end
+    -- What you made from what you bought: sold (after AH deposits), and on what you still hold.
+    page.trade = T.Text(page, 11, { justify = "RIGHT" })
+    page.trade:SetPoint("TOPRIGHT", 0, -32)
+    page.trade.tip = CreateFrame("Frame", nil, page)
+    page.trade.tip:SetAllPoints(page.trade)
+    page.trade.tip:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine(Tr("From what you bought"), 1, 1, 1)
+        GameTooltip:AddLine(Tr("Made: what the bought units you sold brought, minus what they cost and the AH deposits lost on expired or cancelled listings."), 0.8, 0.8, 0.8, true)
+        GameTooltip:AddLine(Tr("In stock: what the bought units you still hold are worth now, minus what they cost."), 0.8, 0.8, 0.8, true)
+        GameTooltip:AddLine(Tr("Looted and crafted items are left out. Units sold go oldest first."), 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end)
+    page.trade.tip:SetScript("OnLeave", function() GameTooltip:Hide() end)
     page.fb.none.tooltip = Tr("Items with no AH price and no vendor price: scan the AH, or the game has not loaded them yet.")
 
     local list = CreateFrame("Frame", nil, page)
@@ -188,9 +192,23 @@ function S.BuildPage(page)
             if ah then GameTooltip:AddDoubleLine(Tr("AH (after the 5 % cut)"), ns.FormatMoney(math.floor(ah * 0.95), { iconSize = 11 }), 0.7, 0.7, 0.7, 1, 1, 1) end
             if vs then GameTooltip:AddDoubleLine(Tr("Vendor"), ns.FormatMoney(vs, { iconSize = 11 }), 0.7, 0.7, 0.7, 1, 1, 1) end
             if I.IsBound(row.id) then GameTooltip:AddLine(Tr("Soulbound: vendor value only"), 0.6, 0.6, 0.6) end
-            local buy, nBought = S.BuyPrice(row.id)
-            if buy then
-                GameTooltip:AddDoubleLine((Tr("Bought (%d), average")):format(nBought), ns.FormatMoney(buy, { iconSize = 11 }), 0.7, 0.7, 0.7, 1, 1, 1)
+            local _, _, tr = S.BoughtHeld(row.id, row.q.total)
+            GameTooltip:AddLine(" ")
+            if tr and tr.boughtN > 0 then
+                local function M(v) return ns.FormatMoney(v, { iconSize = 11 }) end
+                local function Signed(v) return ns.FormatMoney(v, { iconSize = 11, sign = true, color = true }) end
+                GameTooltip:AddDoubleLine((Tr("Bought: %d, average")):format(tr.boughtN), M(tr.paid / tr.boughtN), 0.88, 0.66, 0.24, 1, 1, 1)
+                if row.nBought then
+                    GameTooltip:AddDoubleLine((Tr("Still held: %d, they cost")):format(row.nBought), M(row.buy * row.nBought), 0.7, 0.7, 0.7, 1, 1, 1)
+                    if row.profit then GameTooltip:AddDoubleLine(Tr("If sold now"), Signed(row.profit), 0.7, 0.7, 0.7, 1, 1, 1) end
+                end
+                if tr.soldN > 0 or tr.deposits > 0 then
+                    if tr.soldN > 0 then
+                        GameTooltip:AddDoubleLine((Tr("Sold: %d, average received")):format(tr.soldN), M(tr.received / tr.soldN), 0.7, 0.7, 0.7, 1, 1, 1)
+                    end
+                    if tr.deposits > 0 then GameTooltip:AddDoubleLine(Tr("AH deposits"), M(-tr.deposits), 0.7, 0.7, 0.7, 1, 1, 1) end
+                    GameTooltip:AddDoubleLine(Tr("Made on what you sold"), Signed(tr.realized), 0.7, 0.7, 0.7, 1, 1, 1)
+                end
             else
                 GameTooltip:AddLine(Tr("Never bought: looted or crafted, no buy price."), 0.6, 0.6, 0.6)
             end
@@ -265,6 +283,9 @@ function S.BuildPage(page)
         local sub = (Tr("%d items  ·  %d kinds  ·  worth %s")):format(n, #rows, Money(total))
         if unpriced > 0 then sub = sub .. (Tr("  ·  %d without a price")):format(unpriced) end
         self.sub:SetText(sub)
+        local made, held = S.TradingTotals(rows)
+        local function Signed(v) return ns.FormatMoney(v, { iconSize = 11, short = true, sign = true, color = true }) end
+        self.trade:SetText(made and (Tr("From what you bought:  %s made  ·  %s in stock")):format(Signed(made), Signed(held)) or "")
         self.empty:SetText(#rows == 0 and Tr("Nothing recorded yet: open your bags and your bank on each character.")
             or Tr("Nothing here."))
         self.empty:SetShown(#data == 0)
