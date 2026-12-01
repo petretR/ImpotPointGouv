@@ -85,6 +85,9 @@ function UI.StockValue()
     return ns.Stock.Value()
 end
 
+-- Net worth chart: the stock layer's colour (the gold one is the theme's gold).
+local STOCK_COLOR = { 0.45, 0.68, 0.95 }
+
 local function BuildBilan(page)
     local title = T.Text(page, 20, { bold = true, text = Tr("Overview") })
     title:SetPoint("TOPLEFT", 0, -2)
@@ -171,20 +174,37 @@ local function BuildBilan(page)
     local chartCard = Card(page)
     chartCard:SetPoint("TOPLEFT", 0, -142)
     chartCard:SetPoint("BOTTOMRIGHT", -(rightW + gap), 0)
-    page.chartTitle = CardTitle(chartCard, "Gold over time")
+    page.chartTitle = CardTitle(chartCard, "Net worth")
+    -- Net worth: Gold and Stock toggles (both: stacked, gold at the bottom); AH profit: a view of its own.
     page.modeButtons = {}
-    local modes = { { "balance", "Gold" }, { "networth", "Net worth" }, { "ahprofit", "AH profit" } }
+    local function Worth() return ns.db.settings.chartMode ~= "ahprofit" end
+    local function Toggle(key)
+        local st = ns.db.settings
+        if not Worth() then
+            st.chartMode = "worth"
+        else
+            local gold, stock = st.chartGold ~= false, st.chartStock ~= false
+            if key == "gold" then gold = not gold else stock = not stock end
+            if not gold and not stock then return end -- one of them stays on
+            st.chartGold, st.chartStock = gold, stock
+        end
+        page:Refresh()
+    end
+    local modes = {
+        { "gold", "Gold", function() Toggle("gold") end },
+        { "stock", "Stock", function() Toggle("stock") end },
+        { "ahprofit", "AH profit", function() ns.db.settings.chartMode = "ahprofit"; page:Refresh() end },
+    }
     prev = nil
     for i = #modes, 1, -1 do
         local m = modes[i]
-        local b = T.Button(chartCard, m[2], 84, 24, function()
-            ns.db.settings.chartMode = m[1]
-            page:Refresh()
-        end, "pill")
-        if prev then b:SetPoint("RIGHT", prev, "LEFT", -6, 0) else b:SetPoint("TOPRIGHT", -12, -10) end
+        local b = T.Button(chartCard, Tr(m[2]), i == 3 and 84 or 64, 24, m[3], "pill")
+        if prev then b:SetPoint("RIGHT", prev, "LEFT", i == 2 and -14 or -6, 0) else b:SetPoint("TOPRIGHT", -12, -10) end
         prev = b
         page.modeButtons[m[1]] = b
     end
+    page.modeButtons.gold.tooltip = Tr("Gold on every character. With Stock on too, gold is the bottom layer.")
+    page.modeButtons.stock.tooltip = Tr("The value of everything in stock, recorded once an hour (from the first recording on).")
     page.chart = ns.Chart.Create(chartCard)
     page.chart:SetPoint("TOPLEFT", 6, -46)
     page.chart:SetPoint("BOTTOMRIGHT", -8, 8)
@@ -257,21 +277,31 @@ local function BuildBilan(page)
             c[4].sub:SetText((Tr("farmed %s · trading %s · crafted %s")):format(M(og.farmed), M(og.trading), M(og.crafted)))
         end
 
-        local mode = ns.db.settings.chartMode
-        for k, b in pairs(self.modeButtons) do b:SetSelected(k == mode) end
+        local set = ns.db.settings
+        local worth = set.chartMode ~= "ahprofit"
+        local withGold, withStock = set.chartGold ~= false, set.chartStock ~= false
+        self.modeButtons.gold:SetSelected(worth and withGold)
+        self.modeButtons.stock:SetSelected(worth and withStock)
+        self.modeButtons.ahprofit:SetSelected(not worth)
         local N = 90
-        if mode == "networth" then
-            self.chartTitle:SetText(Tr("Net worth: gold + stock"))
-            self.chart:SetData(L.NetWorthSeries(t0, time(), N), { hideFlat = true,
-                emptyText = "Net worth starts now: the stock value is recorded once an hour.\nGold alone is in the Gold view." })
-        elseif mode == "ahprofit" then
+        if not worth then
             self.chartTitle:SetText(Tr("Cumulative AH profit"))
             self.chart:SetData(L.AHProfitSeries(t0, time(), N), { zeroLine = true, color = C.pos, hideFlat = true,
                 emptyText = "No AH activity in this period.\nSell, buy, post: it all gets counted here." })
         else
-            self.chartTitle:SetText(Tr("Gold over time"))
-            self.chart:SetData(L.BalanceSeries(t0, time(), N), { hideFlat = true,
-                emptyText = "The tax office just opened your file.\nThe curve will grow as you earn and spend." })
+            self.chartTitle:SetText(Tr("Net worth"))
+            local pts = L.WorthSeries(t0, time(), N, withGold, withStock)
+            if withGold and withStock then
+                self.chart:SetData(pts, { color = STOCK_COLOR, lowerColor = C.gold, hideFlat = true,
+                    stackLabels = { total = Tr("Net worth"), lower = Tr("Gold"), upper = Tr("Stock"), upperMissing = Tr("not recorded yet") },
+                    emptyText = "The tax office just opened your file.\nThe curve will grow as you earn and spend." })
+            elseif withStock then
+                self.chart:SetData(pts, { color = STOCK_COLOR, hideFlat = true,
+                    emptyText = "The stock value is recorded once an hour from now on.\nThe curve starts at the first recording." })
+            else
+                self.chart:SetData(pts, { hideFlat = true,
+                    emptyText = "The tax office just opened your file.\nThe curve will grow as you earn and spend." })
+            end
         end
 
         -- Breakdown

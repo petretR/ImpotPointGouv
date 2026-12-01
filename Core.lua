@@ -41,7 +41,7 @@ local DEFAULTS = {
     stockValue = {}, -- { {time, copper}, ... }: value of everything in stock, one point an hour (Overview: net worth)
     stockWatch = {}, -- [itemID] = true: items followed in the Stock tab's Watched list
     tx = {},      -- { {t, c, k, a, i, q, who, gross, cut, dep}, ... }
-    settings = { minimap = {}, range = "30d", chartMode = "balance", firstRun = true, craftSort = "profit" },
+    settings = { minimap = {}, range = "30d", chartMode = "worth", firstRun = true, craftSort = "profit" },
     prices = {},  -- [realm][itemID] = { cur, qty, t, o, d, w, s, ... }: see PriceStore.lua
     vendor = {},  -- [itemID] = unit purchase price at the vendor (learned)
     items = {},   -- [itemID] = name

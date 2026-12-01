@@ -6,7 +6,7 @@ Every pull request adds its lines under **Unreleased**; a release pull request t
 ## [Unreleased]
 
 ### Added
-- Overview: a Net worth view in the chart, your gold on every character plus the value of everything in stock. The stock value is recorded once an hour from now on (it can't be rebuilt for the past), so the curve starts at the first recording; Reset all data erases it.
+- Overview: the chart is now Net worth, with Gold and Stock toggles. Gold alone is your gold over time as before; Stock alone the value of everything in stock; both stack them, gold at the bottom and stock above in another colour, the top line being your net worth, and the tooltip gives the total and each part. The stock value is recorded once an hour from now on (it can't be rebuilt for the past): before its first recording the chart shows the gold alone. Reset all data erases it. AH profit stays a view of its own.
 - Lists: favorite recipes. Right-click a recipe in Cooking or Alchemy, "★ Add to favorites" (recipes starred in the game's profession window count too). These lists then show only your favorites and their materials; the "★ Favorites" pill shows every recipe again.
 - Lists: a search box at the top of the left menu. The results replace the list: items of your lists whose name matches, then any other item with a price on your realm (accents ignored).
 - Item search: the magnifier in the window header (or `/ipg search`) finds any item with a price on your realm as you type, accents ignored, with its price and 7-day change. Enter or click opens its price history; shift-click an item to search it.

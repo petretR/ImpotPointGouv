@@ -565,17 +565,32 @@ function L.BalanceSeries(t0, t1, n)
     return pts
 end
 
--- Net worth over the period: gold on every character + the value of everything in stock. Only from
--- the first stock value recorded (before it, the stock is unknown). The last point is now.
-function L.NetWorthSeries(t0, t1, n)
+-- Net worth over the period, for the Overview chart: gold on every character, the value of everything in
+-- stock, or both stacked ({t, gold + stock, gold}). The stock value is only known from its first recording:
+-- before it, "both" shows the gold alone ({t, gold, gold, upper = false}) and "stock" starts there.
+-- The last point is now.
+function L.WorthSeries(t0, t1, n, withGold, withStock)
+    local S = ns.Stock
+    if withGold and not (withStock and S) then return L.BalanceSeries(t0, t1, n) end
     local gold, pts = L.BalanceSeries(t0, t1, n), {}
     for _, p in ipairs(gold) do
-        local sv = ns.Stock and ns.Stock.ValueAt(p[1])
-        if sv then pts[#pts + 1] = { p[1], p[2] + sv } end
+        local sv = S.ValueAt(p[1])
+        if withGold then
+            if sv then pts[#pts + 1] = { p[1], p[2] + sv, p[2] }
+            else pts[#pts + 1] = { p[1], p[2], p[2], upper = false } end
+        elseif sv then
+            pts[#pts + 1] = { p[1], sv }
+        end
     end
-    if pts[#pts] and ns.Stock then
-        local now = ns.Stock.Value()
-        pts[#pts][2] = L.TotalMoney() + now
+    local last = pts[#pts]
+    if last then
+        local stockNow = S.Value()
+        if withGold then
+            local g = L.TotalMoney()
+            last[2], last[3], last.upper = g + stockNow, g, nil
+        else
+            last[2] = stockNow
+        end
     end
     return pts
 end

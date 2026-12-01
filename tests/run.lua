@@ -1172,10 +1172,14 @@ Check("stock: Watched list, profit with looted units at 0 and lost deposits; All
     ns.db.vendor[987661] = nil
 end)
 
-Check("overview: net worth chart, gold + the stock value recorded hourly", function()
+Check("overview: net worth chart, Gold and Stock toggles, stacked when both are on", function()
     local S, L, UI = ns.Stock, ns.Ledger, ns.UI
     ns.db.stockValue = {}
-    Assert(#L.NetWorthSeries(time() - 3600, time(), 10) == 0, "no stock value recorded: nothing")
+    -- Stock alone: nothing before the first recording.
+    Assert(#L.WorthSeries(time() - 3600, time(), 10, false, true) == 0, "no stock value recorded: nothing")
+    -- Both, nothing recorded: the gold alone, the stock layer unknown.
+    local both = L.WorthSeries(time() - 3600, time(), 10, true, true)
+    Assert(#both == 10 and both[1].upper == false and both[1][2] == both[1][3], "gold alone before the first stock value")
     S.RecordValue(500)
     S.RecordValue(700) -- same hour: replaces
     Assert(#ns.db.stockValue == 1 and ns.db.stockValue[1][2] == 700, "one point an hour")
@@ -1184,15 +1188,45 @@ Check("overview: net worth chart, gold + the stock value recorded hourly", funct
     Assert(#ns.db.stockValue == 2, "next hour: a new point")
     Assert(S.ValueAt(ns.db.stockValue[1][1] - 1) == nil and S.ValueAt(ns.db.stockValue[1][1] + 10) == 700
         and S.ValueAt(time()) == 900, "value at a time")
-    local pts = L.NetWorthSeries(time() - 7200, time(), 20)
-    Assert(#pts > 0 and pts[1][1] >= ns.db.stockValue[1][1], "nothing before the first stock value")
-    Assert(pts[#pts][2] == L.TotalMoney() + S.Value(), "ends at gold + stock now")
+    local pts = L.WorthSeries(time() - 7200, time(), 20, false, true)
+    Assert(#pts > 0 and pts[1][1] >= ns.db.stockValue[1][1] and pts[#pts][2] == S.Value(), "stock only: from the first recording, ends now")
+    both = L.WorthSeries(time() - 7200, time(), 20, true, true)
+    local last = both[#both]
+    Assert(last[2] == L.TotalMoney() + S.Value() and last[3] == L.TotalMoney(), "both: total on top, gold below")
+    local gold = L.WorthSeries(time() - 7200, time(), 20, true, false)
+    Assert(gold[#gold][2] == L.TotalMoney() and gold[#gold][3] == nil, "gold only")
+    -- The chart: two bands, the tooltip with the total and each layer.
+    local c = ns.Chart.Create(UIParent)
+    local t = time()
+    c:SetData({ { t - 300, 1000, 1000, upper = false }, { t - 200, 1500, 1000 }, { t - 100, 1800, 1100 }, { t, 2000, 1200 } },
+        { color = { 0.45, 0.68, 0.95 }, lowerColor = ns.Theme.C.gold, stackLabels = { total = "Net worth", lower = "Gold", upper = "Stock", upperMissing = "-" } })
+    Assert(c.coords[1].uv == nil and c.coords[2].uv == 500 and c.coords[4].lv == 1200, "layers: " .. tostring(c.coords[2].uv))
+    Assert(c.bars2[1] and c.bars2[1]:IsShown() and c.lines2[1]:IsShown(), "lower band and line drawn")
+    local lines = {}
+    rawset(GameTooltip, "AddDoubleLine", function(_, a) lines[#lines + 1] = a end)
+    rawset(GameTooltip, "IsOwned", function() return false end)
+    c.hovering = true
+    c.plot:GetScript("OnUpdate")(c.plot)
+    rawset(GameTooltip, "AddDoubleLine", nil); rawset(GameTooltip, "IsOwned", nil)
+    Assert(lines[1] == "Net worth" and lines[#lines] == "Gold", "tooltip: total, then each layer: " .. table.concat(lines, ","))
+    c:SetData({ { t - 100, 100 }, { t, 200 } }, {})
+    Assert(not c.bars2[1]:IsShown(), "single curve: no lower band")
+    -- The toggles: one stays on; AH profit is a view of its own.
     UI.Toggle("bilan")
-    ns.db.settings.chartMode = "networth"
-    UI.Refresh()
     local page = UI._pages.bilan
-    Assert(page.modeButtons.networth.selected, "Net worth view selected")
-    ns.db.settings.chartMode = "balance"
+    local st = ns.db.settings
+    st.chartMode, st.chartGold, st.chartStock = "worth", true, true
+    UI.Refresh()
+    Assert(page.modeButtons.gold.selected and page.modeButtons.stock.selected, "both on")
+    page.modeButtons.gold:GetScript("OnClick")(page.modeButtons.gold)
+    Assert(st.chartGold == false and st.chartStock == true, "gold off")
+    page.modeButtons.stock:GetScript("OnClick")(page.modeButtons.stock)
+    Assert(st.chartStock == true, "the last one stays on")
+    page.modeButtons.ahprofit:GetScript("OnClick")(page.modeButtons.ahprofit)
+    Assert(st.chartMode == "ahprofit" and page.modeButtons.ahprofit.selected and not page.modeButtons.stock.selected, "AH profit view")
+    page.modeButtons.gold:GetScript("OnClick")(page.modeButtons.gold)
+    Assert(st.chartMode == "worth", "back to net worth")
+    st.chartMode, st.chartGold, st.chartStock = "worth", nil, nil
     ns.db.stockValue = {}
     UI.Refresh()
 end)
