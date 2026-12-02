@@ -1047,6 +1047,70 @@ Check("AH sale mails added up out of order are still each a sale", function()
 end)
 
 
+Check("stock counts the mail: read while the mailbox is open, kept once it closes", function()
+    local key = ns.Ledger.CharKey()
+    local saved = inbox
+    inbox = { { sender = "Alt", subject = "mats", money = 0, items = 1 } } -- GetInboxItem: item 123, x1
+    Fire("MAIL_SHOW")
+    Fire("MAIL_INBOX_UPDATE")
+    RunTimers(2)
+    Assert((ns.db.inv[key].mail or {})[123] == 1, "mail item not counted")
+    Assert(ns.Inventory.AllStock()[123] and ns.Inventory.AllStock()[123].mail == 1, "not in the stock")
+    -- Closing: the game clears its inbox, the count stays.
+    inbox = {}
+    Fire("MAIL_CLOSED")
+    Fire("MAIL_INBOX_UPDATE")
+    RunTimers(2)
+    Assert((ns.db.inv[key].mail or {})[123] == 1, "mail count wiped when the mailbox closed")
+    -- No item ID from the game: read from the attachment's link.
+    local getItem = GetInboxItem
+    GetInboxItem = function(i, a) if a == 1 and inbox[i] then return "Thing", nil, "icon", 3, 2 end end
+    GetInboxItemLink = function(i, a) if a == 1 then return "|cffffffff|Hitem:456::::::::60:::::|h[Thing]|h|r" end end
+    inbox = { { sender = "Alt", subject = "mats", money = 0, items = 1 } }
+    Fire("MAIL_SHOW"); Fire("MAIL_INBOX_UPDATE"); RunTimers(2)
+    Assert((ns.db.inv[key].mail or {})[456] == 3, "item from the link not counted")
+    Fire("MAIL_CLOSED")
+    GetInboxItem, GetInboxItemLink = getItem, nil
+    inbox = saved
+    ns.db.inv[key].mail = {}
+end)
+
+Check("items mailed to an alt count right away, the alt matched by its full name", function()
+    local I = ns.Inventory
+    local saved = {}
+    for k, v in pairs(ns.db.chars) do saved[k] = v end
+    ns.db.chars["Player-1-ALT"] = { name = "Jean", full = "Jean Banque" }
+    ns.db.chars["Player-1-ALT2"] = { name = "Jean", full = "Jean Petit" }
+    ns.db.transit = {}
+    Assert(I._OwnCharKey("Jean Banque") == "Player-1-ALT" and I._OwnCharKey("jean petit-Realm") == "Player-1-ALT2", "full names")
+    Assert(I._OwnCharKey("Jean") == nil, "a first name two characters share: unknown")
+    Assert(I._OwnCharKey("Someone Else") == nil, "not one of yours")
+    -- The Send tab sends 20 of item 500 to Jean Banque: in transit right away.
+    bags[0] = { { itemID = 500, stackCount = 20 } }
+    ClearCursor(); ClearSendMail()
+    Fire("MAIL_SHOW")
+    RunTimers(1)
+    Assert(ns.Routine.SendTo("Jean Banque", { [500] = 20 }), "send refused")
+    RunTimers(5)
+    Assert(ns.db.transit["Player-1-ALT"] and ns.db.transit["Player-1-ALT"][500] == 20, "not in transit")
+    Assert(I.AllStock()[500] and I.AllStock()[500].transit == 20, "not in the stock")
+    -- A letter without attachments afterwards: nothing more.
+    ClearSendMail()
+    Fire("MAIL_SEND_INFO_UPDATE")
+    SendMail("Jean Banque", "hi", "")
+    RunTimers(1)
+    Assert(ns.db.transit["Player-1-ALT"][500] == 20, "counted again")
+    -- The alt opens its mailbox: no longer in transit (it is in the alt's mail).
+    local guid = UnitGUID
+    UnitGUID = function() return "Player-1-ALT" end
+    Fire("MAIL_SHOW"); Fire("MAIL_INBOX_UPDATE"); RunTimers(2)
+    UnitGUID = guid
+    Assert(not ns.db.transit["Player-1-ALT"], "still in transit once the alt opened its mailbox")
+    Fire("MAIL_CLOSED")
+    ns.db.transit = {}
+    for k in pairs(ns.db.chars) do ns.db.chars[k] = saved[k] end
+    bags[0] = {}
+end)
 Check("recipe materials: the recipe data comes before the hand-written fallbacks, and they agree", function()
     local D, P = ns.Data, ns.Prices
     -- Enchanted Leather: Rugged Leather + Lesser Eternal Essence (not Greater, 16203).
