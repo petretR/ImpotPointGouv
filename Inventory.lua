@@ -98,50 +98,80 @@ function I.ScanBank()
 end
 
 -- ------------------------------------------------------------ mail
--- Items in the character's mailbox (read each time it opens).
+-- Items in the character's mailbox, read while it is open. Once closed, the game's inbox can read
+-- empty: reading it then wiped what the mail held, so the Stock tab never counted it.
+local mailOpen = false
 function I.ScanMail()
     local c = DBChar()
-    if not c or not GetInboxNumItems then return end
+    if not c or not GetInboxNumItems or not mailOpen then return end
     local into = {}
     local maxAtt = ATTACHMENTS_MAX_RECEIVE or 16
     for i = 1, GetInboxNumItems() do
         for j = 1, maxAtt do
-            local _, id, _, count = GetInboxItem(i, j)
+            local name, id, _, count = GetInboxItem(i, j)
+            -- No item ID from the game: read it from the attachment's link.
+            if name and not id and GetInboxItemLink then
+                local link = GetInboxItemLink(i, j)
+                id = link and tonumber(link:match("item:(%d+)"))
+            end
             if id then into[id] = (into[id] or 0) + (count or 1) end
         end
     end
     c.mail, c.mailT = into, time()
-    -- What was "in transit" to this character is now in their mailbox.
-    local me = (UnitName("player") or ""):lower()
-    if ns.db.transit then ns.db.transit[me] = nil end
-end
-
--- Items sent to one of your characters, not yet read in their mailbox.
-local function OwnCharName(recipient)
-    if not recipient then return nil end
-    local n = recipient:match("^([^%-]+)") or recipient
-    n = n:lower()
-    for _, ch in pairs(ns.db.chars or {}) do
-        if ch.name and ch.name:lower() == n then return n end
+    -- What was "in transit" to this character is now in their mailbox (older versions keyed it by name).
+    if ns.db.transit then
+        ns.db.transit[Key()] = nil
+        local ch = ns.db.chars and ns.db.chars[Key()]
+        for _, n in ipairs({ UnitName("player") or "", ch and ch.full or "" }) do
+            if n ~= "" then ns.db.transit[n:lower()] = nil end
+        end
     end
 end
-local function CaptureSend(recipient)
-    local who = OwnCharName(recipient)
-    if not who or not GetSendMailItem then return end
+
+-- Items sent to one of your characters, not yet read in their mailbox: ns.db.transit[charKey][itemID].
+-- WoW Forever names have a first and a last name ("Jean Banque"), and UnitName only gives the first one:
+-- the recipient is matched against each character's full name, then against a first name only one of
+-- your characters has.
+local function OwnCharKey(recipient)
+    if not recipient then return nil end
+    local n = (recipient:match("^([^%-]+)") or recipient):gsub("^%s+", ""):gsub("%s+$", ""):lower()
+    if n == "" then return nil end
+    local byFirst, nFirst = nil, 0
+    for key, ch in pairs(ns.db.chars or {}) do
+        if ch.full and ch.full:lower() == n then return key end
+        if ch.name and ch.name:lower() == n then byFirst, nFirst = key, nFirst + 1 end
+    end
+    if nFirst == 1 then return byFirst end
+end
+I._OwnCharKey = OwnCharKey -- for tests
+-- The send window's attachments, kept as they change: SendMail can clear them before its hook runs.
+local sendItems = {}
+local function ReadSendItems()
     local items = {}
+    if not GetSendMailItem then return items end
     for j = 1, (ATTACHMENTS_MAX_SEND or 12) do
         local _, id, _, count = GetSendMailItem(j)
         if id then items[id] = (items[id] or 0) + (count or 1) end
     end
-    if not next(items) then return end
+    return items
+end
+local function CaptureSend(recipient)
+    local key = OwnCharKey(recipient)
+    local items = ReadSendItems()
+    if not next(items) then items = sendItems end
+    sendItems = {}
+    if not key or not next(items) then return end
     ns.db.transit = ns.db.transit or {}
-    local t = ns.db.transit[who] or {}
-    ns.db.transit[who] = t
+    local t = ns.db.transit[key] or {}
+    ns.db.transit[key] = t
     for id, n in pairs(items) do t[id] = (t[id] or 0) + n end
 end
 if type(SendMail) == "function" then
-    -- Right after the call, the attachments are still in the send window: note what goes to your characters.
     hooksecurefunc("SendMail", function(recipient) pcall(CaptureSend, recipient) end)
+end
+-- The game's Send button: read the attachments just before it sends (PreClick runs before OnClick).
+if _G.SendMailMailButton and _G.SendMailMailButton.HookScript then
+    _G.SendMailMailButton:HookScript("PreClick", function() local items = ReadSendItems(); if next(items) then sendItems = items end end)
 end
 
 function I.Mail(id)
@@ -158,7 +188,7 @@ function I.Breakdown(id)
         local b, k, m = (c.bags or {})[id] or 0, (c.bank or {})[id] or 0, (c.mail or {})[id] or 0
         if b + k + m > 0 then
             local ch = ns.db.chars[key]
-            rows[#rows + 1] = { (ch and ch.name) or "?", b, k, m }
+            rows[#rows + 1] = { (ch and (ch.full or ch.name)) or "?", b, k, m }
         end
     end
     table.sort(rows, function(a, b) return (a[2] + a[3] + a[4]) > (b[2] + b[3] + b[4]) end)
@@ -240,7 +270,7 @@ local ev = CreateFrame("Frame")
 if ns.Profile then ns.Profile.Frame(ev, "Inventory") end
 for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
     "PLAYERBANKSLOTS_CHANGED", "PLAYERREAGENTBANKSLOTS_CHANGED", "AUCTION_HOUSE_SHOW", "OWNED_AUCTIONS_UPDATED",
-    "MAIL_INBOX_UPDATE", "MAIL_CLOSED" }) do
+    "MAIL_SHOW", "MAIL_INBOX_UPDATE", "MAIL_CLOSED", "MAIL_SEND_INFO_UPDATE" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 local queued, mailQueued
@@ -263,8 +293,16 @@ ev:SetScript("OnEvent", function(_, event)
         bankOpen = false
     elseif event == "PLAYERBANKSLOTS_CHANGED" or event == "PLAYERREAGENTBANKSLOTS_CHANGED" then
         I.ScanBank(); Changed()
+    elseif event == "MAIL_SHOW" then
+        mailOpen = true
+    elseif event == "MAIL_SEND_INFO_UPDATE" then
+        -- An attachment added or removed: keep the list (see CaptureSend).
+        sendItems = ReadSendItems()
     elseif event == "MAIL_CLOSED" then
-        I.ScanMail(); Changed()
+        -- Read once more only if the game still has the inbox (mail taken just before closing);
+        -- an empty read here is the cleared inbox, not an empty mailbox: the last read stays.
+        if mailOpen and GetInboxNumItems and (GetInboxNumItems() or 0) > 0 then I.ScanMail(); Changed() end
+        mailOpen = false
     elseif event == "MAIL_INBOX_UPDATE" then
         -- During a collection this event fires for every mail: batch them.
         if mailQueued then return end

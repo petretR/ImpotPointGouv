@@ -197,6 +197,26 @@ local function DataMade(id)
     return dataMade[id]
 end
 
+-- Materials from the recipe data (DataRecipes), by product: { {id, n}, ... }. If several recipes
+-- make the item (two transmutes make Essence of Water), the lowest spell ID, so the choice is stable.
+local dataReagents
+local function DataReagents(id)
+    if not dataReagents then
+        dataReagents = {}
+        local spellOf = {}
+        for spell, t in pairs(Data().allRecipes or {}) do
+            local out = t[1]
+            if out and out ~= 0 and #t > 8 and (not spellOf[out] or spell < spellOf[out]) then spellOf[out] = spell end
+        end
+        for out, spell in pairs(spellOf) do
+            local t, rg = Data().allRecipes[spell], {}
+            for i = 9, #t, 2 do rg[#rg + 1] = { t[i], t[i + 1] or 1 } end
+            dataReagents[out] = rg
+        end
+    end
+    return dataReagents[id]
+end
+
 -- Number of items made by one craft (e.g. Cured Rugged Hide: 2). The game first (known recipes,
 -- then any recipe seen in a profession window, then the schematic asked from the game), otherwise the data, otherwise 1.
 -- ------------------------------------------------------------ food buffs (Cooking list filter)
@@ -350,10 +370,13 @@ end
 local function IsVendor(id) return P.IsVendorItem and P.IsVendorItem(id) end
 
 -- Materials of a crafted item (without items sold by vendors, unless withVendor), or nil.
+-- The game first (known recipe, or one seen in a profession window), then the recipe data, then the
+-- few hand-written recipes of Data.lua (items the recipe data does not have).
 function LS.ReagentsOf(id, withVendor)
     local D = Data()
     local it = D.items and D.items[id]
-    local r = (it and it.s and (RDB()[it.s] or (D.spellReagents and D.spellReagents[it.s]))) or ProductIndex()[id] or (D.reagents and D.reagents[id])
+    local r = (it and it.s and (RDB()[it.s] or (D.spellReagents and D.spellReagents[it.s]))) or ProductIndex()[id]
+        or DataReagents(id) or (D.reagents and D.reagents[id])
     if not r then return nil end
     local out = {}
     for _, rg in ipairs(r) do
