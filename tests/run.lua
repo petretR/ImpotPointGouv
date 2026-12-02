@@ -1111,6 +1111,32 @@ Check("items mailed to an alt count right away, the alt matched by its full name
     for k in pairs(ns.db.chars) do ns.db.chars[k] = saved[k] end
     bags[0] = {}
 end)
+Check("recipe materials: the recipe data comes before the hand-written fallbacks, and they agree", function()
+    local D, P = ns.Data, ns.Prices
+    -- Enchanted Leather: Rugged Leather + Lesser Eternal Essence (not Greater, 16203).
+    local r = ns.Lists.ReagentsOf(12810)
+    local got = {}
+    for _, rg in ipairs(r or {}) do got[rg[1]] = rg[2] end
+    Assert(got[8170] == 1 and got[16202] == 1 and not got[16203], "Enchanted Leather materials are wrong")
+    -- Every hand-written recipe matches the recipe data, vendor supplies (vials, thread) aside.
+    local byProduct = {}
+    for spell, t in pairs(D.allRecipes) do
+        if t[1] ~= 0 and (not byProduct[t[1]] or spell < byProduct[t[1]]) then byProduct[t[1]] = spell end
+    end
+    for id, mine in pairs(D.reagents) do
+        local spell = byProduct[id]
+        if spell then
+            local t, want = D.allRecipes[spell], {}
+            for i = 9, #t, 2 do if not P.IsVendorItem(t[i]) then want[t[i]] = t[i + 1] end end
+            local have = {}
+            for _, rg in ipairs(mine) do have[rg[1]] = rg[2] end
+            for k, n in pairs(want) do
+                Assert(have[k] == n, ("item %d: %s x%s in the data, x%s in Data.lua"):format(id, k, n, tostring(have[k])))
+            end
+            for k in pairs(have) do Assert(want[k], ("item %d: %s in Data.lua, not in the data"):format(id, k)) end
+        end
+    end
+end)
 
 print(("\n%d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end
