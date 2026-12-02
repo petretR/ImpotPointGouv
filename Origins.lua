@@ -16,7 +16,8 @@ O.KINDS = { farmed = true, bought = true, crafted = true }
 local SRC = { l = "farmed", q = "farmed", c = "crafted", v = "bought" }
 
 -- Events of the logs in time order: { t, name, kind, qty, unit (bought), net (sale) }.
-local function Events()
+-- withVendor: vendor sales count as sales too (following purchases; the AH income split leaves them out).
+local function Events(withVendor)
     local ev = {}
     for _, e in ipairs(ns.db.loot or {}) do
         local kind = SRC[e.s]
@@ -28,8 +29,8 @@ local function Events()
     for _, tx in ipairs(ns.db.tx or {}) do
         if tx.k == "ah_buy" and tx.i then
             local q = (tx.q and tx.q > 0) and tx.q or 1
-            ev[#ev + 1] = { t = tx.t, name = tx.i, kind = "bought", qty = q, unit = math.floor(-(tx.a or 0) / q) }
-        elseif tx.k == "ah_sale" and tx.i then
+            ev[#ev + 1] = { t = tx.t, name = tx.i, kind = "bought", ah = true, qty = q, unit = math.floor(-(tx.a or 0) / q) }
+        elseif (tx.k == "ah_sale" or (withVendor and tx.k == "vendor_sell")) and tx.i then
             ev[#ev + 1] = { t = tx.t, name = tx.i, sale = true, qty = (tx.q and tx.q > 0) and tx.q or 1, net = tx.a or 0 }
         end
     end
@@ -138,4 +139,62 @@ function O.Held()
         end
     end
     return out
+end
+
+-- What you bought and still hold, followed until it is sold at the AH or to a vendor (oldest units
+-- first, like O.Split), for the Stock tab's Watched list. Returns
+--   items = { [name] = { boughtN, paid,      every unit bought and what it cost
+--                        heldN, heldCost,     bought units not sold yet, and what they cost
+--                        heldAhN, heldAhCost } of those, bought at the AH (the % gain is on them)
+--   lost  = { [name] = copper }              AH deposits lost on expired or cancelled listings
+-- A listing's deposit is lost when it expires or is cancelled (a sale returns it): each expired or
+-- cancelled listing costs the deposit per unit of the item's last listing before it, times its quantity.
+-- Cached until a log grows.
+local tradeCache = {}
+function O.Trading()
+    local key = #(ns.db.loot or {}) .. ":" .. #(ns.db.tx or {})
+    if tradeCache.key == key then return tradeCache.v end
+    local lots, items = {}, {}
+    for _, e in ipairs(Events(true)) do
+        local q = lots[e.name]
+        if not q then q = {}; lots[e.name] = q end
+        if not e.sale then
+            UseReagents(lots, e)
+            q[#q + 1] = { kind = e.kind, n = e.qty, unit = e.unit, ah = e.ah }
+            if e.kind == "bought" then
+                local it = items[e.name]
+                if not it then it = { boughtN = 0, paid = 0, heldN = 0, heldCost = 0, heldAhN = 0, heldAhCost = 0 }; items[e.name] = it end
+                it.boughtN, it.paid = it.boughtN + e.qty, it.paid + (e.unit or 0) * e.qty
+            end
+        else
+            local left = e.qty
+            while left > 0 and q[1] do
+                local take = math.min(left, q[1].n)
+                q[1].n = q[1].n - take
+                if q[1].n <= 0 then table.remove(q, 1) end
+                left = left - take
+            end
+        end
+    end
+    for name, it in pairs(items) do
+        for _, lot in ipairs(lots[name] or {}) do
+            if lot.kind == "bought" then
+                it.heldN, it.heldCost = it.heldN + lot.n, it.heldCost + (lot.unit or 0) * lot.n
+                if lot.ah then it.heldAhN, it.heldAhCost = it.heldAhN + lot.n, it.heldAhCost + (lot.unit or 0) * lot.n end
+            end
+        end
+    end
+    local perUnit, lost = {}, {}
+    for _, tx in ipairs(ns.db.tx or {}) do
+        if tx.i then
+            if tx.k == "ah_deposit" and (tx.a or 0) < 0 then
+                perUnit[tx.i] = -tx.a / ((tx.q and tx.q > 0) and tx.q or 1)
+            elseif (tx.k == "ah_expired" or tx.k == "ah_cancelled") and perUnit[tx.i] then
+                lost[tx.i] = (lost[tx.i] or 0) + perUnit[tx.i] * ((tx.q and tx.q > 0) and tx.q or 1)
+            end
+        end
+    end
+    for name, v in pairs(lost) do lost[name] = math.floor(v + 0.5) end
+    tradeCache.key, tradeCache.v = key, { items = items, lost = lost }
+    return tradeCache.v
 end

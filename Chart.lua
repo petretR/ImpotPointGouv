@@ -16,6 +16,7 @@ end
 function Chart.Create(parent)
     local c = CreateFrame("Frame", nil, parent)
     c.lines, c.bars, c.grids, c.ylabels, c.xlabels = {}, {}, {}, {}, {}
+    c.lines2, c.bars2 = {}, {} -- stacked chart: the lower layer
     c.color = T.C.gold
     c.lastDot, c.lastRing = false, false
     c.refTex, c.refLabels, c.lastLabel = {}, {}, false
@@ -69,7 +70,20 @@ function Chart.Create(parent)
         GameTooltip:SetPoint(right and "BOTTOMRIGHT" or "BOTTOMLEFT", c.plot, "BOTTOMLEFT",
             p.x + (right and -14 or 14), math.min(p.y + 14, c.plot:GetHeight() - 40))
         GameTooltip:AddLine(date(c.span <= 86400 * 1.5 and "%d/%m %H:%M" or "%d/%m/%Y", p.t), 0.75, 0.72, 0.66)
-        GameTooltip:AddLine(ns.FormatMoney(p.v, { iconSize = 12 }), 1, 1, 1)
+        local sl = c.stackLabels
+        if sl and p.lv then
+            -- Stacked: the total, then each layer in its colour (top layer first, as drawn).
+            local uc, lc = c.color, c.lowerColor
+            GameTooltip:AddDoubleLine(sl.total, ns.FormatMoney(p.v, { iconSize = 12 }), 1, 1, 1, 1, 1, 1)
+            if p.uv then
+                GameTooltip:AddDoubleLine(sl.upper, ns.FormatMoney(p.uv, { iconSize = 11 }), uc[1], uc[2], uc[3], 1, 1, 1)
+            elseif sl.upperMissing then
+                GameTooltip:AddDoubleLine(sl.upper, sl.upperMissing, uc[1], uc[2], uc[3], 0.6, 0.6, 0.6)
+            end
+            GameTooltip:AddDoubleLine(sl.lower, ns.FormatMoney(p.lv, { iconSize = 11 }), lc[1], lc[2], lc[3], 1, 1, 1)
+        else
+            GameTooltip:AddLine(ns.FormatMoney(p.v, { iconSize = 12 }), 1, 1, 1)
+        end
         if c.tooltipExtra then c.tooltipExtra(GameTooltip, bi, p) end
         GameTooltip:Show()
     end)
@@ -87,9 +101,15 @@ end
 local function HideFrom(list, n) for i = n, #list do list[i]:Hide() end end
 
 -- points = { {t, v}, ... } ; opts.color, opts.zeroLine, opts.emptyText
+-- Stacked (opts.lowerColor): points = { {t, total, lower}, ... }: a lower layer (lower, in lowerColor) under
+-- an upper one (total - lower, in color), each a band of its own; lower = total where the upper is unknown
+-- (opts.stackLabels = { total, lower, upper, upperMissing } for the tooltip).
 function Chart.SetData(c, points, opts)
     opts = opts or {}
     local color = opts.color or T.C.gold
+    local stacked = opts.lowerColor ~= nil
+    c.color, c.lowerColor = color, opts.lowerColor
+    c.stackLabels = stacked and opts.stackLabels or nil
     c.coords = {}
     c.hoverIndex = nil
     local plot = c.plot
@@ -99,6 +119,7 @@ function Chart.SetData(c, points, opts)
     for i = 2, n do if points[i][2] ~= points[1][2] then flat = false; break end end
     if n < 2 or W <= 0 or (opts.hideFlat and flat) then
         HideFrom(c.lines, 1); HideFrom(c.bars, 1); HideFrom(c.grids, 1)
+        HideFrom(c.lines2, 1); HideFrom(c.bars2, 1)
         HideFrom(c.ylabels, 1); HideFrom(c.xlabels, 1)
         c.empty:SetText(opts.emptyText or "No data yet.")
         c.empty:Show()
@@ -114,6 +135,7 @@ function Chart.SetData(c, points, opts)
     for _, p in ipairs(points) do
         if p[2] < vmin then vmin = p[2] end
         if p[2] > vmax then vmax = p[2] end
+        if stacked and p[3] and p[3] < vmin then vmin = p[3] end
     end
     if opts.zeroLine then vmin = math.min(vmin, 0); vmax = math.max(vmax, 0) end
     -- Reference lines (vendor price, usual price): shown when they stay close to the curve.
@@ -165,7 +187,13 @@ function Chart.SetData(c, points, opts)
     -- "Finary" style: smoothed curve, area gradient fading downwards, dot on the last value.
     local base = opts.zeroLine and Y(0) or 0
     for i = 1, n do
-        c.coords[i] = { x = X(points[i][1]), y = Y(points[i][2]), t = points[i][1], v = points[i][2] }
+        local pt = points[i]
+        c.coords[i] = { x = X(pt[1]), y = Y(pt[2]), t = pt[1], v = pt[2] }
+        if stacked then
+            local lv = pt[3] or pt[2]
+            c.coords[i].lv, c.coords[i].ly = lv, Y(lv)
+            if pt[3] and pt.upper ~= false then c.coords[i].uv = pt[2] - pt[3] end
+        end
     end
     -- Resample every 2 px (linear interpolation between points).
     local STEP = 2
@@ -174,20 +202,48 @@ function Chart.SetData(c, points, opts)
         while j < n - 1 and c.coords[j + 1].x < x do j = j + 1 end
         local a, b = c.coords[j], c.coords[math.min(n, j + 1)]
         local f = (b.x > a.x) and math.max(0, math.min(1, (x - a.x) / (b.x - a.x))) or 0
-        samples[#samples + 1] = { x = x, y = a.y + (b.y - a.y) * f, v = a.v + (b.v - a.v) * f }
+        samples[#samples + 1] = { x = x, y = a.y + (b.y - a.y) * f, v = a.v + (b.v - a.v) * f,
+            ly = stacked and (a.ly + (b.ly - a.ly) * f) or nil }
     end
     -- Light smoothing (moving average) to soften the steps.
     local smooth = {}
     for i = 1, #samples do
-        local sum, k = 0, 0
+        local sum, lsum, k = 0, 0, 0
         for d = -2, 2 do
             local p = samples[i + d]
-            if p then sum = sum + p.y; k = k + 1 end
+            if p then sum = sum + p.y; lsum = lsum + (p.ly or 0); k = k + 1 end
         end
-        smooth[i] = { x = samples[i].x, y = sum / k, v = samples[i].v }
+        smooth[i] = { x = samples[i].x, y = sum / k, v = samples[i].v, ly = stacked and math.min(lsum / k, sum / k) or nil }
     end
     local hasGradient = (CreateColor ~= nil)
-    for i = 1, #smooth - 1 do
+    if stacked then
+        -- Two bands: the lower layer from the bottom, the upper one on top of it.
+        local lc = opts.lowerColor
+        for i = 1, #smooth - 1 do
+            local p, q = smooth[i], smooth[i + 1]
+            local top, mid = (p.y + q.y) / 2, (p.ly + q.ly) / 2
+            local lo2 = Pool(c.bars2, i, function() local tx = plot:CreateTexture(nil, "BORDER"); tx:SetTexture(T.WHITE); return tx end)
+            lo2:ClearAllPoints(); lo2:SetPoint("BOTTOMLEFT", plot, "BOTTOMLEFT", p.x, 0)
+            lo2:SetSize(STEP + 0.5, math.max(1, mid)); lo2:SetVertexColor(lc[1], lc[2], lc[3], 0.22)
+            local up = Pool(c.bars, i, function() local tx = plot:CreateTexture(nil, "BORDER"); tx:SetTexture(T.WHITE); return tx end)
+            up:ClearAllPoints(); up:SetPoint("BOTTOMLEFT", plot, "BOTTOMLEFT", p.x, mid)
+            up:SetSize(STEP + 0.5, math.max(1, top - mid)); up:SetVertexColor(color[1], color[2], color[3], top - mid > 0.5 and 0.26 or 0)
+        end
+        HideFrom(c.bars, #smooth); HideFrom(c.bars2, #smooth)
+        -- The lower layer's line.
+        local li2 = 0
+        for i = 1, #smooth - 1, 2 do
+            local p, q = smooth[i], smooth[math.min(#smooth, i + 2)]
+            li2 = li2 + 1
+            local line = Pool(c.lines2, li2, function() local l = plot:CreateLine(nil, "ARTWORK", nil, 1); l:SetTexture(T.WHITE); return l end)
+            line:SetThickness(1.6); line:SetVertexColor(lc[1], lc[2], lc[3], 0.9)
+            line:SetStartPoint("BOTTOMLEFT", plot, p.x, p.ly); line:SetEndPoint("BOTTOMLEFT", plot, q.x, q.ly)
+        end
+        HideFrom(c.lines2, li2 + 1)
+    else
+        HideFrom(c.bars2, 1); HideFrom(c.lines2, 1)
+    end
+    for i = 1, stacked and 0 or (#smooth - 1) do
         local p, q = smooth[i], smooth[i + 1]
         local col = Pool(c.bars, i, function()
             local tx = plot:CreateTexture(nil, "BORDER")
@@ -207,7 +263,7 @@ function Chart.SetData(c, points, opts)
             CreateColor(r, g, bl, above and 0 or 0.26), CreateColor(r, g, bl, above and 0.26 or 0))
         if not ok then col:SetVertexColor(r, g, bl, 0.12) end
     end
-    HideFrom(c.bars, #smooth)
+    if not stacked then HideFrom(c.bars, #smooth) end
     -- Curve: soft glow + sharp line.
     local li = 0
     for i = 1, #smooth - 1, 2 do

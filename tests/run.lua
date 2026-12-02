@@ -1047,6 +1047,189 @@ Check("AH sale mails added up out of order are still each a sale", function()
 end)
 
 
+Check("stock: Watched list, profit with looted units at 0 and lost deposits; All has no profit columns", function()
+    local S = ns.Stock
+    local key = ns.Ledger.CharKey()
+    ns.db.inv = ns.db.inv or {}
+    ns.db.inv[key] = ns.db.inv[key] or { bags = {}, bank = {}, owned = {}, mail = {} }
+    local b = ns.db.inv[key].bags
+    b[987660], b[987661], b[987662] = 20, 5, 7
+    local tx0, loot0 = #ns.db.tx, #(ns.db.loot or {})
+    ns.db.loot = ns.db.loot or {}
+    ns.db.stockWatch = {}
+    -- Bought at the AH twice (10 for 10s, then 10 for 30s: 20s each on average), at a vendor, looted.
+    table.insert(ns.db.tx, { t = time(), k = "ah_buy", i = "Item 987660", q = 10, a = -1000 })
+    table.insert(ns.db.tx, { t = time(), k = "ah_buy", i = "Item 987660", q = 10, a = -3000 })
+    ns.db.vendor[987661] = 50
+    table.insert(ns.db.loot, { t = time(), id = 987661, i = "Item 987661", n = 5, s = "v" })
+    table.insert(ns.db.loot, { t = time(), id = 987662, i = "Item 987662", n = 7, s = "l" })
+    local function Rows() local by = {} for _, r in ipairs(S.Rows()) do by[r.id] = r end return by end
+    local by = Rows()
+    Assert(by[987660].profit == nil and by[987660].buy == nil, "not watched: no buy price, no profit")
+    for _, id in ipairs({ 987660, 987661, 987662 }) do S.SetWatched(id, true) end
+    by = Rows()
+    local a, v, l = by[987660], by[987661], by[987662]
+    Assert(a.buy == 200 and a.profit == a.total - 4000, "AH average 20s, profit = total - what it cost: " .. tostring(a.buy))
+    Assert(v.buy == 50 and v.profit == v.total - 250, "vendor purchase: " .. tostring(v.buy))
+    Assert(l.buy == nil and l.farmedN == 7 and l.cost == 0 and l.profit == l.total and l.gain == nil, "looted: cost 0, profit = value")
+    -- Looted 10, bought 10 at 1s, listed 15 (3s deposit: 20c a unit), 5 of them expired (1s lost),
+    -- sold 15 (the 10 looted go first, then 5 bought): 5 bought units held, cost 5s + 1s.
+    local t = time()
+    b[987663] = 5
+    S.SetWatched(987663, true)
+    table.insert(ns.db.loot, { t = t - 400, id = 987663, i = "Item 987663", n = 10, s = "l" })
+    table.insert(ns.db.tx, { t = t - 300, k = "ah_buy", i = "Item 987663", q = 10, a = -1000 })
+    table.insert(ns.db.tx, { t = t - 250, k = "ah_deposit", i = "Item 987663", q = 15, a = -300 })
+    table.insert(ns.db.tx, { t = t - 200, k = "ah_expired", i = "Item 987663", q = 5, a = 0 })
+    table.insert(ns.db.tx, { t = t - 100, k = "ah_sale", i = "Item 987663", q = 15, a = 3000 })
+    local tr = ns.Origins.Trading()
+    Assert(tr.items["Item 987663"].heldN == 5 and tr.items["Item 987663"].heldCost == 500, "5 bought units held")
+    Assert(tr.lost["Item 987663"] == 100, "deposits lost: " .. tostring(tr.lost["Item 987663"]))
+    local row = Rows()[987663]
+    Assert(row.nBought == 5 and row.buy == 100 and row.farmedN == 0 and row.cost == 600 and row.profit == row.unit * 5 - 600,
+        "profit after deposits: " .. tostring(row.profit))
+    -- Gain on the 5 units bought at the AH: cost 5s + their share of the deposits (all 5 held units: 1s).
+    Assert(math.abs(row.gain - (row.unit * 5 - 600) / 600) < 1e-9, "gain on the AH units")
+    -- Bought 2 at the AH for 1s each, looted 6: the gain is on the 2 bought units only.
+    b[987665] = 8
+    S.SetWatched(987665, true)
+    table.insert(ns.db.tx, { t = t - 500, k = "ah_buy", i = "Item 987665", q = 2, a = -200 })
+    table.insert(ns.db.loot, { t = t - 450, id = 987665, i = "Item 987665", n = 6, s = "l" })
+    local m = Rows()[987665]
+    Assert(m.profit == m.total - 200 and m.ahCost == 200 and m.ahProfit == m.unit * 2 - 200, "AH units: value - cost")
+    Assert(math.abs(m.gain - (m.unit * 2 - 200) / 200) < 1e-9, "gain on the 2 bought units, not the 6 looted")
+    b[987665] = nil; S.SetWatched(987665, false)
+    -- Bought at a vendor only: no AH %.
+    Assert(Rows()[987661].gain == nil, "vendor purchase: no AH gain")
+    local held, gain = S.InStockProfit(S.Rows())
+    Assert(held ~= nil and gain ~= nil, "total and its gain")
+    Assert(S.FmtGain(0.35) == "+35 %" and S.FmtGain(-0.124) == "−12 %" and S.FmtGain(0.005) == "+0.5 %"
+        and S.FmtGain(0.0001) == "0 %" and S.FmtGain(1.5) == "+150 %", "gain format: " .. S.FmtGain(0.005))
+    -- Looted, relisted and expired: the deposit lost comes off the profit, but no % (nothing was paid for it).
+    b[987664] = 3
+    S.SetWatched(987664, true)
+    table.insert(ns.db.loot, { t = t - 400, id = 987664, i = "Item 987664", n = 3, s = "l" })
+    table.insert(ns.db.tx, { t = t - 300, k = "ah_deposit", i = "Item 987664", q = 3, a = -90 })
+    table.insert(ns.db.tx, { t = t - 200, k = "ah_expired", i = "Item 987664", q = 3, a = 0 })
+    local f = Rows()[987664]
+    Assert(f.cost == 90 and f.profit == f.total - 90 and f.gain == nil, "looted + deposits: profit after deposits, no %")
+    b[987664] = nil; S.SetWatched(987664, false)
+    -- Price basis: 5 days (steady), today, now (latest scan). A day at 1s, then today 1s then a spike to 4s.
+    local P = ns.Prices
+    local pid = 987666
+    P.Record(pid, 100, 50, true)
+    Advance(86400); P.Record(pid, 100, 50, true)
+    Advance(3600); P.Record(pid, 100, 50, true)
+    Advance(3600); P.Record(pid, 400, 10, true)
+    Assert(P.PriceOn(pid, "now") == 400, "now: the last scan: " .. tostring(P.PriceOn(pid, "now")))
+    local today, days = P.PriceOn(pid, "today"), P.PriceOn(pid, "days")
+    Assert(today and today < 400 and days and days < 400, ("today %s, 5 days %s: the spike does not count"):format(tostring(today), tostring(days)))
+    b[pid] = 2
+    S.SetWatched(pid, true)
+    Assert(S.Rows("now")[1] and (function() for _, r in ipairs(S.Rows("now")) do if r.id == pid then return r.unit == math.floor(400 * 0.95) end end end)(),
+        "Watched at the latest price")
+    b[pid] = nil; S.SetWatched(pid, false)
+    -- Sold to a vendor: a sale too (2 of the 5 bought units held).
+    table.insert(ns.db.tx, { t = t - 50, k = "vendor_sell", i = "Item 987663", q = 2, a = 200 })
+    Assert(ns.Origins.Trading().items["Item 987663"].heldN == 3, "vendor sale")
+    -- The tab: All without the buy price, profit and gain; Watched with them, only watched items.
+    ns.db.settings.modules = ns.db.settings.modules or {}
+    ns.db.settings.modules.stock = true
+    ns.UI.Toggle("stock")
+    local sp = ns.UI._pages.stock
+    Assert(sp.fb.all and sp.fb.watch and not sp.fb.ah, "All and Watched")
+    sp.filter = "all"; ns.UI.Refresh()
+    Assert(not sp.headBy.buy:IsShown() and not sp.headBy.profit:IsShown() and not sp.headBy.gain:IsShown(), "All: no profit columns")
+    Assert(not sp.rows[1].profit:IsShown() and not sp.trade.tip:IsShown(), "All: no profit")
+    Assert(not sp.bb.days:IsShown(), "All: no price pills")
+    -- Right-click in All: Watch / Stop watching.
+    local r1 = sp.rows[1]
+    local id1, was = r1.row.id, r1.row.watched
+    local popup = ns.ListsUI.Popup
+    ns.ListsUI.Popup = function(_, entries) entries[1][2]() end
+    r1:GetScript("OnMouseUp")(r1, "RightButton")
+    ns.ListsUI.Popup = popup
+    Assert(S.IsWatched(id1) ~= was, "right-click toggles watching")
+    S.SetWatched(id1, was)
+    sp.filter = "watch"; ns.UI.Refresh()
+    Assert(sp.headBy.profit:IsShown() and sp.headBy.gain:IsShown(), "Watched: profit columns")
+    Assert(sp.bb.days:IsShown() and sp.bb.now:IsShown() and sp.bb[sp.basis].selected, "Watched: price pills")
+    local w = {}
+    for _, k in ipairs({ "days", "now" }) do sp.basis = k; ns.UI.Refresh(); w[k] = sp.worth end
+    Assert(w.days == select(2, S.Rows("days")) and w.now == select(2, S.Rows("now")), "worth follows the price chosen")
+    sp.basis = "days"
+    for _, r in ipairs(sp.data) do Assert(r.watched, "Watched shows an item not watched: " .. r.id) end
+    Assert(#sp.data == 4 and sp.trade.tip:IsShown(), "the 4 watched items and their profit")
+    ns.db.stockWatch = {}
+    ns.UI.Refresh()
+    Assert(#sp.data == 0 and sp.empty:IsShown(), "empty at first")
+    sp.filter = "all"
+    ns.UI.Refresh()
+    ns.db.settings.modules.stock = nil
+    b[987660], b[987661], b[987662], b[987663] = nil, nil, nil, nil
+    while #ns.db.tx > tx0 do table.remove(ns.db.tx) end
+    while #ns.db.loot > loot0 do table.remove(ns.db.loot) end
+    ns.db.vendor[987661] = nil
+end)
+
+Check("overview: net worth chart, Gold and Stock toggles, stacked when both are on", function()
+    local S, L, UI = ns.Stock, ns.Ledger, ns.UI
+    ns.db.stockValue = {}
+    -- Stock alone: nothing before the first recording.
+    Assert(#L.WorthSeries(time() - 3600, time(), 10, false, true) == 0, "no stock value recorded: nothing")
+    -- Both, nothing recorded: the gold alone, the stock layer unknown.
+    local both = L.WorthSeries(time() - 3600, time(), 10, true, true)
+    Assert(#both == 10 and both[1].upper == false and both[1][2] == both[1][3], "gold alone before the first stock value")
+    S.RecordValue(500)
+    S.RecordValue(700) -- same hour: replaces
+    Assert(#ns.db.stockValue == 1 and ns.db.stockValue[1][2] == 700, "one point an hour")
+    Advance(3600)
+    S.RecordValue(900)
+    Assert(#ns.db.stockValue == 2, "next hour: a new point")
+    Assert(S.ValueAt(ns.db.stockValue[1][1] - 1) == nil and S.ValueAt(ns.db.stockValue[1][1] + 10) == 700
+        and S.ValueAt(time()) == 900, "value at a time")
+    local pts = L.WorthSeries(time() - 7200, time(), 20, false, true)
+    Assert(#pts > 0 and pts[1][1] >= ns.db.stockValue[1][1] and pts[#pts][2] == S.Value(), "stock only: from the first recording, ends now")
+    both = L.WorthSeries(time() - 7200, time(), 20, true, true)
+    local last = both[#both]
+    Assert(last[2] == L.TotalMoney() + S.Value() and last[3] == L.TotalMoney(), "both: total on top, gold below")
+    local gold = L.WorthSeries(time() - 7200, time(), 20, true, false)
+    Assert(gold[#gold][2] == L.TotalMoney() and gold[#gold][3] == nil, "gold only")
+    -- The chart: two bands, the tooltip with the total and each layer.
+    local c = ns.Chart.Create(UIParent)
+    local t = time()
+    c:SetData({ { t - 300, 1000, 1000, upper = false }, { t - 200, 1500, 1000 }, { t - 100, 1800, 1100 }, { t, 2000, 1200 } },
+        { color = { 0.45, 0.68, 0.95 }, lowerColor = ns.Theme.C.gold, stackLabels = { total = "Net worth", lower = "Gold", upper = "Stock", upperMissing = "-" } })
+    Assert(c.coords[1].uv == nil and c.coords[2].uv == 500 and c.coords[4].lv == 1200, "layers: " .. tostring(c.coords[2].uv))
+    Assert(c.bars2[1] and c.bars2[1]:IsShown() and c.lines2[1]:IsShown(), "lower band and line drawn")
+    local lines = {}
+    rawset(GameTooltip, "AddDoubleLine", function(_, a) lines[#lines + 1] = a end)
+    rawset(GameTooltip, "IsOwned", function() return false end)
+    c.hovering = true
+    c.plot:GetScript("OnUpdate")(c.plot)
+    rawset(GameTooltip, "AddDoubleLine", nil); rawset(GameTooltip, "IsOwned", nil)
+    Assert(lines[1] == "Net worth" and lines[#lines] == "Gold", "tooltip: total, then each layer: " .. table.concat(lines, ","))
+    c:SetData({ { t - 100, 100 }, { t, 200 } }, {})
+    Assert(not c.bars2[1]:IsShown(), "single curve: no lower band")
+    -- The toggles: one stays on; AH profit is a view of its own.
+    UI.Toggle("bilan")
+    local page = UI._pages.bilan
+    local st = ns.db.settings
+    st.chartMode, st.chartGold, st.chartStock = "worth", true, true
+    UI.Refresh()
+    Assert(page.modeButtons.gold.selected and page.modeButtons.stock.selected, "both on")
+    page.modeButtons.gold:GetScript("OnClick")(page.modeButtons.gold)
+    Assert(st.chartGold == false and st.chartStock == true, "gold off")
+    page.modeButtons.stock:GetScript("OnClick")(page.modeButtons.stock)
+    Assert(st.chartStock == true, "the last one stays on")
+    page.modeButtons.ahprofit:GetScript("OnClick")(page.modeButtons.ahprofit)
+    Assert(st.chartMode == "ahprofit" and page.modeButtons.ahprofit.selected and not page.modeButtons.stock.selected, "AH profit view")
+    page.modeButtons.gold:GetScript("OnClick")(page.modeButtons.gold)
+    Assert(st.chartMode == "worth", "back to net worth")
+    st.chartMode, st.chartGold, st.chartStock = "worth", nil, nil
+    ns.db.stockValue = {}
+    UI.Refresh()
+end)
 Check("enchanting: part and stat rows instead of the roles", function()
     local LS, LU = ns.Lists, ns.ListsUI
     Assert(select(1, LS.EnchantKind("Enchant Boots - Greater Agility")) == "boots", "part")
