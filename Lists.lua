@@ -15,6 +15,10 @@ LS.ROLES = { { "tank", "Tank" }, { "melee", "Melee" }, { "ranged", "Ranged" }, {
 local ALL_ROLES = { tank = true, melee = true, ranged = true, caster = true, heal = true }
 
 local function Data() return ns.Data or {} end
+local function SpellName(spell)
+    if C_Spell and C_Spell.GetSpellName then return C_Spell.GetSpellName(spell) end
+    if GetSpellInfo then return (GetSpellInfo(spell)) end
+end
 local function RDB() ns.db.reagents = ns.db.reagents or {}; return ns.db.reagents end
 
 local function Instant(id)
@@ -193,10 +197,77 @@ local function DataMade(id)
     return dataMade[id]
 end
 
+-- Materials from the recipe data (DataRecipes), by product: { {id, n}, ... }. If several recipes
+-- make the item (two transmutes make Essence of Water), the lowest spell ID, so the choice is stable.
+local dataReagents
+local function DataReagents(id)
+    if not dataReagents then
+        dataReagents = {}
+        local spellOf = {}
+        for spell, t in pairs(Data().allRecipes or {}) do
+            local out = t[1]
+            if out and out ~= 0 and #t > 8 and (not spellOf[out] or spell < spellOf[out]) then spellOf[out] = spell end
+        end
+        for out, spell in pairs(spellOf) do
+            local t, rg = Data().allRecipes[spell], {}
+            for i = 9, #t, 2 do rg[#rg + 1] = { t[i], t[i + 1] or 1 } end
+            dataReagents[out] = rg
+        end
+    end
+    return dataReagents[id]
+end
+
 -- Number of items made by one craft (e.g. Cured Rugged Hide: 2). The game first (known recipes,
 -- then any recipe seen in a profession window, then the schematic asked from the game), otherwise the data, otherwise 1.
 -- ------------------------------------------------------------ food buffs (Cooking list filter)
 -- Read from the item tooltip ("well fed: +12 Stamina…"), so Forever's own foods work too.
+-- Enchanting filters: the part enchanted, then the stat (the Cooking filter's order, then Stats and Defense).
+-- Off-Hand has a single enchant (Wisdom): next to Shield. Other: oils, wands, rods and other items made.
+LS.ENCH_SLOTS = { { "chest", "Chest" }, { "bracer", "Bracer" }, { "gloves", "Gloves" }, { "boots", "Boots" },
+    { "2h", "2H Weapon" }, { "weapon", "Weapon" }, { "shield", "Shield" }, { "offhand", "Off-Hand" }, { "cloak", "Cloak" },
+    { "other", "Other" } }
+LS.ENCH_STATS = { { "str", "Strength" }, { "agi", "Agility" }, { "sta", "Stamina" }, { "int", "Intellect" },
+    { "spi", "Spirit" }, { "sp", "SP" }, { "hp", "HP" }, { "stats", "Stats" }, { "def", "Defense" }, { "misc", "Misc" } }
+-- Part words, English then French (the game's names follow the client's language). 2H before Weapon.
+local SLOT_WORDS = {
+    { "2h", "2h weapon" }, { "2h", "arme 2m" }, { "2h", "deux mains" },
+    { "offhand", "off-hand" }, { "offhand", "main gauche" },
+    { "chest", "chest" }, { "chest", "plastron" }, { "chest", "torse" },
+    { "bracer", "bracer" }, { "bracer", "bracelets" }, { "bracer", "brassards" },
+    { "gloves", "gloves" }, { "gloves", "gants" }, { "boots", "boots" }, { "boots", "bottes" },
+    { "shield", "shield" }, { "shield", "bouclier" }, { "cloak", "cloak" }, { "cloak", "cape" },
+    { "weapon", "weapon" }, { "weapon", "arme" },
+}
+-- Effect words, checked in this order ("Healing Power" before the spell "Power"s).
+local ENCH_WORDS = {
+    { "hp", "healing" }, { "hp", "soins" }, { "stats", "stats" }, { "stats", "caractéristiques" },
+    { "str", "strength" }, { "str", "force" }, { "agi", "agility" }, { "agi", "agilité" },
+    { "sta", "stamina" }, { "sta", "endurance" }, { "int", "intellect" }, { "int", "intelligence" },
+    { "spi", "spirit" }, { "spi", "esprit" },
+    { "sp", "spellpower" }, { "sp", "spell power" }, { "sp", "spellblasting" }, { "sp", "puissance des sorts" },
+    { "sp", "arcane power" }, { "sp", "fire power" }, { "sp", "frost power" }, { "sp", "shadow power" },
+    { "sp", "nature power" }, { "sp", "holy power" }, { "sp", "puissance" },
+    { "def", "defense" }, { "def", "défense" }, { "def", "deflection" }, { "def", "dodge" }, { "def", "esquive" },
+    { "def", "block" }, { "def", "blocage" },
+}
+local function FindWord(text, words)
+    for _, w in ipairs(words) do
+        if text:find(w[2], 1, true) then return w[1] end
+    end
+end
+-- "Enchant Boots - Greater Agility" -> "boots", "agi". Not an enchant (a stone, an oil): nil.
+function LS.EnchantKind(name)
+    local lower = (name or ""):lower()
+    local part, effect = lower:match("^enchant%a* (.-) %- (.+)$")
+    if not part then part, effect = lower:match("^enchant%a* (.-) %((.+)%)$") end
+    if not part then return nil end
+    return FindWord(part, SLOT_WORDS), FindWord(effect, ENCH_WORDS) or "misc"
+end
+-- Does the enchant recipe match the part and stat filters ("all": anything)?
+function LS.EnchantMatch(rec, slot, stat)
+    return (slot == "all" or rec.slot == slot) and (stat == "all" or rec.stat == stat)
+end
+
 -- Character sheet order.
 LS.FOOD_STATS = { { "str", "Strength" }, { "agi", "Agility" }, { "sta", "Stamina" }, { "int", "Intellect" },
     { "spi", "Spirit" }, { "ap", "AP" }, { "sp", "SP" }, { "hp", "HP" }, { "misc", "Misc" } }
@@ -299,10 +370,13 @@ end
 local function IsVendor(id) return P.IsVendorItem and P.IsVendorItem(id) end
 
 -- Materials of a crafted item (without items sold by vendors, unless withVendor), or nil.
+-- The game first (known recipe, or one seen in a profession window), then the recipe data, then the
+-- few hand-written recipes of Data.lua (items the recipe data does not have).
 function LS.ReagentsOf(id, withVendor)
     local D = Data()
     local it = D.items and D.items[id]
-    local r = (it and it.s and (RDB()[it.s] or (D.spellReagents and D.spellReagents[it.s]))) or ProductIndex()[id] or (D.reagents and D.reagents[id])
+    local r = (it and it.s and (RDB()[it.s] or (D.spellReagents and D.spellReagents[it.s]))) or ProductIndex()[id]
+        or DataReagents(id) or (D.reagents and D.reagents[id])
     if not r then return nil end
     local out = {}
     for _, rg in ipairs(r) do
@@ -430,21 +504,39 @@ function LS.Build()
         end
     end
 
-    local ench = NewList("enchant", Tr("Enchanting"), "Materials of the enchants used by each spec.")
+    -- Every Enchanting recipe (recipe data, plus the enchants of Data.lua it lacks), with its level:
+    -- enchants by part and stat, items made (oils, wands, rods) under "Other".
+    local ench = NewList("enchant", Tr("Enchanting"), Tr("Every enchanting recipe and its materials, highest level first."))
     local nRes = 0
-    for spell, e in pairs(D.ench or {}) do
-        if not e.low then
-            local r = RDB()[spell] or (D.spellReagents and D.spellReagents[spell])
-            if r then
-                nRes = nRes + 1
-                local roles = RolesOf(e.sp)
-                for _, rg in ipairs(r) do
-                    if not IsVendor(rg[1]) then
-                        Add(ench, rg[1], "mat", roles, rg[2])
-                        AddMats(ench, rg[1], roles, 1, rg[2])
-                    end
+    local enchSpells = {}
+    for spell, t in pairs(D.allRecipes or {}) do if t[2] == 10 then enchSpells[spell] = true end end
+    for spell, e in pairs(D.ench or {}) do if e.p == "ench" then enchSpells[spell] = true end end
+    for spell in pairs(enchSpells) do
+        local t, e = D.allRecipes and D.allRecipes[spell], D.ench and D.ench[spell]
+        local r = RDB()[spell] or (D.spellReagents and D.spellReagents[spell])
+        if not r and t and #t > 8 then
+            r = {}
+            for i = 9, #t, 2 do r[#r + 1] = { t[i], t[i + 1] or 1 } end
+        end
+        if r and #r > 0 then
+            nRes = nRes + 1
+            local roles = e and e.sp and RolesOf(e.sp) or ALL_ROLES
+            for _, rg in ipairs(r) do
+                if not IsVendor(rg[1]) then
+                    Add(ench, rg[1], "mat", roles, rg[2])
+                    AddMats(ench, rg[1], roles, 1, rg[2])
                 end
-                AddRecipe(ench, { spell = spell, name = e.n, roles = roles }, r)
+            end
+            local level = (t and t[3]) or (e and e.sk) or 0
+            local product = t and t[1] ~= 0 and t[1] or nil
+            if product then
+                Add(ench, product, "product", roles)
+                AddRecipe(ench, { id = product, spell = spell, roles = roles, level = level, slot = "other" }, r)
+            else
+                -- English name from Data.lua when there is one (parts and stats are read from it), otherwise the game's.
+                local name = (e and e.n) or SpellName(spell) or ("Enchant #" .. spell)
+                local slot, stat = LS.EnchantKind(name)
+                AddRecipe(ench, { spell = spell, name = name, roles = roles, level = level, slot = slot or "other", stat = stat }, r)
             end
         end
     end

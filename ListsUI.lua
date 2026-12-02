@@ -27,6 +27,55 @@ local function Money(v) return v and ns.FormatMoney(v, { iconSize = 11, short = 
 
 -- ------------------------------------------------------------ sorting by column
 -- Sorts arr by val(element); unknown values (nil) always last, ties broken by tie.
+-- Short effect from a spell description, always "+N Stat": "Permanently enchant gloves to increase Agility by 15."
+-- and "Permanently enchant a cloak to give 3 agility." both -> "+15 Agility", "+3 Agility". French wordings too.
+-- No amount in it (Crusader, Fiery Weapon: a proc): the description as it is.
+local EFFECT_PATTERNS = {
+    -- { pattern, index of the amount, index of the stat }
+    { "give an? additional %+?(%d+) (.-)%.?$", 1, 2 }, { "give %+?(%d+) (.-)%.?$", 1, 2 },
+    { "grant %+?(%d+) (.-)%.?$", 1, 2 }, { "adds? %+?(%d+) (.-)%.?$", 1, 2 },
+    { "increases? (.-) by (%d+)", 2, 1 }, { "improves? (.-) by (%d+)", 2, 1 },
+    -- (UTF-8: "à" and "é" are two bytes, so no character classes around them.)
+    { "conférer %+?(%d+) à (.-)%.?$", 1, 2 }, { "confère %+?(%d+) à (.-)%.?$", 1, 2 },
+    { "conférer %+?(%d+) (.-)%.?$", 1, 2 }, { "confère %+?(%d+) (.-)%.?$", 1, 2 },
+    { "augmenter? (.-) de (%d+)", 2, 1 }, { "augmente (.-) de (%d+)", 2, 1 },
+    { "%+(%d+) (.-)%.?$", 1, 2 },
+}
+local function CleanStat(stat)
+    stat = stat:gsub("%.$", ""):gsub(" to an? [%a%- ]+$", ""):gsub(" to the [%a%- ]+$", ""):gsub(" to your [%a%- ]+$", ""):gsub(" to it$", "")
+    stat = stat:gsub("^the wearer's ", ""):gsub("^all of your ", "all "):gsub("^your ", "")
+    stat = stat:gsub("^l'", ""):gsub("^la ", ""):gsub("^le ", ""):gsub("^les ", ""):gsub("^votre ", ""):gsub("^vos ", "")
+    return (stat:gsub("^%l", string.upper))
+end
+function LU.ShortEffect(desc)
+    if not desc or desc == "" then return nil end
+    -- A proc ("often heal… and increase Strength by 100 for 15 sec"): a "+100 Strength" would be wrong.
+    local lower = desc:lower()
+    if lower:find("%d+ sec") or lower:find("often") or lower:find("chance") or lower:find("souvent") then return desc end
+    for _, p in ipairs(EFFECT_PATTERNS) do
+        local c = { desc:match(p[1]) }
+        if c[1] then
+            local stat = CleanStat(c[p[3]])
+            if stat ~= "" and #stat <= 40 then return "+" .. c[p[2]] .. " " .. stat end
+        end
+    end
+    return desc
+end
+-- The enchant's effect, read from the game. Not loaded yet: asks for it, the next hover shows it.
+function LU.SpellEffect(spell)
+    local f = (C_Spell and C_Spell.GetSpellDescription) or GetSpellDescription
+    if f and spell then
+        local ok, d = pcall(f, spell)
+        if ok and d and d ~= "" then return LU.ShortEffect(d) end
+    end
+    if C_Spell and C_Spell.RequestLoadSpellData and spell then pcall(C_Spell.RequestLoadSpellData, spell) end
+end
+
+-- Recipe level in grey before its name (Enchanting list), or nothing.
+function LU.LevelTag(rec)
+    return (rec and rec.level and rec.level > 0) and ("|cff8a877f" .. rec.level .. "|r  ") or ""
+end
+
 function LU.SortBy(arr, val, desc, tie)
     local v, t = {}, {}
     for _, a in ipairs(arr) do v[a] = val(a); t[a] = tie(a) or "" end
@@ -366,6 +415,7 @@ function LU.BuildPage(page)
 
     -- Right header
     local main = CreateFrame("Frame", nil, page)
+    page.main = main -- for tests
     main:SetPoint("TOPLEFT", SIDE_W + 12, 0); main:SetPoint("BOTTOMRIGHT", 0, 0)
     page.title = T.Text(main, 18, { bold = true }); page.title:SetPoint("TOPLEFT", 0, -2)
     page.sub = T.Text(main, 11, { color = C.muted }); page.sub:SetPoint("TOPLEFT", page.title, "BOTTOMLEFT", 0, -7)
@@ -421,6 +471,54 @@ function LU.BuildPage(page)
         fprev = b
         page.foodBtns[f[1]] = b
     end
+    -- Enchanting: the part enchanted (instead of the roles), then the stat on a second row.
+    page.enchSlot = ns.db.settings.enchSlot or "all"
+    page.enchStat = ns.db.settings.enchStat or "all"
+    page.slotBtns, page.statBtns = {}, {}
+    -- Each row fits the width of the list: the pills shown, sized to their text, then tighter, then a smaller font.
+    local function FitRow(row)
+        local shown = {}
+        for _, b in ipairs(row) do if b:IsShown() then shown[#shown + 1] = b end end
+        local avail = main:GetWidth() or 0
+        for _, step in ipairs({ { 12, 18, 4 }, { 12, 12, 3 }, { 11, 10, 3 }, { 10, 8, 2 } }) do
+            local size, pad, gap = step[1], step[2], step[3]
+            local total = 0
+            for i, b in ipairs(shown) do
+                T.SetFont(b.text, size, true)
+                b:SetWidth(math.max(24, math.floor((b.text:GetStringWidth() or 0) + pad + 0.5)))
+                b:ClearAllPoints()
+                if i == 1 then b:SetPoint("TOPLEFT", 0, row.y) else b:SetPoint("LEFT", shown[i - 1], "RIGHT", gap, 0) end
+                total = total + b:GetWidth() + (i > 1 and gap or 0)
+            end
+            row.width = total
+            if avail <= 0 or total <= avail then return end
+        end
+    end
+    page.FitEnchRows = function()
+        FitRow(page.slotRow); FitRow(page.statRow)
+    end
+    local function FilterRow(defs, btns, y, field, setting)
+        local prevB, row = nil, { y = y }
+        local all = { { "all", "All" } }
+        for _, d in ipairs(defs) do all[#all + 1] = d end
+        for _, d in ipairs(all) do
+            local b = T.Button(main, Tr(d[2]), 24, 22, function()
+                page[field] = d[1]; ns.db.settings[setting] = d[1]; page.offset = 0; page:Refresh()
+            end, "pill")
+            if prevB then b:SetPoint("LEFT", prevB, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", 0, y) end
+            prevB = b
+            btns[d[1]] = b
+            row[#row + 1] = b
+        end
+        return row
+    end
+    page.slotRow = FilterRow(LS.ENCH_SLOTS, page.slotBtns, fy, "enchSlot", "enchSlot")
+    page.statRow = FilterRow(LS.ENCH_STATS, page.statBtns, fy - 28, "enchStat", "enchStat")
+    page.statBtns.stats.tooltip = Tr("Every stat at once (Enchant Chest - Stats).")
+    page.statBtns.sp.tooltip = Tr("Spell damage")
+    page.statBtns.hp.tooltip = Tr("Healing power")
+    page.statBtns.def.tooltip = Tr("Defense, dodge and block.")
+    page.statBtns.misc.tooltip = Tr("Everything else: speed, haste, Crusader, Fiery Weapon, threat…")
     -- Cooking and Alchemy: your favorite recipes only, or every recipe.
     page.favOnly = ns.db.settings.listFavOnly ~= false
     page.favBtn = T.Button(main, "", 120, 22, function()
@@ -619,6 +717,8 @@ function LU.BuildPage(page)
             if row.head and not row.id then
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                 GameTooltip:AddLine(Tr(row.rec.name), 1, 1, 1)
+                local effect = LU.SpellEffect(row.rec.spell)
+                if effect then GameTooltip:AddLine(effect, 0.12, 1, 0.12, true) end
                 for _, m in ipairs(row.rec.mats) do
                     if m[3] == 1 then GameTooltip:AddDoubleLine(P.Name(m[1]), "×" .. LS.FmtQty(m[2]), 0.8, 0.8, 0.8, 0.6, 0.6, 0.6) end
                 end
@@ -827,7 +927,7 @@ function LU.BuildPage(page)
                 local rec = row.rec
                 local tex = (C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(rec.spell)) or "Interface\\Icons\\Trade_Engraving"
                 r.icon:SetTexture(tex)
-                r.name:SetText("|cffece6d6" .. Tr(rec.name) .. "|r")
+                r.name:SetText(LU.LevelTag(rec) .. "|cffece6d6" .. Tr(rec.name) .. "|r")
                 r.now:SetText(Money(row.costNow)); r.usual:SetText(Money(row.cost))
                 for k = 1, 7 do r.bars[k]:Hide() end
                 r.vol:SetText(""); r.sales:SetText(""); r.listed:SetText(""); r.have:SetText("")
@@ -842,6 +942,7 @@ function LU.BuildPage(page)
                 local function Build(n)
                     if n ~= "" and (row.head or (not row.depth and e.kind == "product")) then n = "|cffe0a83d" .. n .. "|r" end
                     if row.depth and row.qty then n = "|cff8a877f" .. LS.FmtQty(row.qty) .. "×|r " .. n end
+                    if row.head and row.rec then n = LU.LevelTag(row.rec) .. n end
                     if not row.depth and self.list and self.list.favorable and LS.IsFavorite(id) then n = "|cffe0a83d★|r " .. n end
                     return n
                 end
@@ -963,7 +1064,8 @@ function LU.BuildPage(page)
         end
         self.title:SetText(self.query and (Tr("Search: %s")):format(self.query) or Tr(l.title))
         -- Roles: only for what depends on specs (consumables, enchants, pre-BiS).
-        local showRoles = not (l.leveling or l.custom or l.cd or l.noRoles)
+        local isEnch = l.key == "enchant" and not self.query
+        local showRoles = not (l.leveling or l.custom or l.cd or l.noRoles or isEnch)
         local showKinds = not (l.leveling or l.custom) and #l.recipes > 0
         local role = showRoles and self.role or "all"
         local kind = "all"
@@ -972,12 +1074,35 @@ function LU.BuildPage(page)
         local isCook = l.key == "all_cook"
         local food = isCook and self.food or "all"
         for k, btn in pairs(self.foodBtns) do btn:SetSelected(k == self.food); btn:SetShown(isCook) end
-        -- Flat list: the matching foods and their ingredients.
+        local slot = isEnch and self.enchSlot or "all"
+        local stat = isEnch and self.enchStat or "all"
+        for k, btn in pairs(self.slotBtns) do btn:SetSelected(k == slot); btn:SetShown(isEnch) end
+        -- Only the stats the chosen part has (Boots: no Intellect); the others are hidden.
+        local statHas = {}
+        if isEnch then
+            for _, rec in ipairs(l.recipes) do
+                if LS.EnchantMatch(rec, slot, "all") and rec.stat then statHas[rec.stat] = true end
+            end
+            -- A part without the chosen stat (Agility, then Chest): back to every stat, not an empty list.
+            if stat ~= "all" and not statHas[stat] then stat = "all"; self.enchStat = "all"; ns.db.settings.enchStat = "all" end
+        end
+        for k, btn in pairs(self.statBtns) do
+            btn:SetSelected(k == stat); btn:SetShown(isEnch and (k == "all" or statHas[k]) or false)
+        end
+        if isEnch then self.FitEnchRows() end
+        local function RecipeShown(rec)
+            return LS.FoodMatch(rec.id, food) and (not isEnch or LS.EnchantMatch(rec, slot, stat))
+        end
+        -- Flat list: the matching foods or enchants and their materials.
         local foodMats
-        if food ~= "all" then
+        local enchMade = {} -- Enchanting: items made by the enchants shown (oils, wands, rods)
+        if food ~= "all" or slot ~= "all" or stat ~= "all" then
             foodMats = {}
             for _, rec in ipairs(l.recipes) do
-                if LS.FoodMatch(rec.id, food) then for _, m in ipairs(rec.mats or {}) do foodMats[m[1]] = true end end
+                if RecipeShown(rec) then
+                    for _, m in ipairs(rec.mats or {}) do foodMats[m[1]] = true end
+                    if isEnch and rec.id then enchMade[rec.id] = true end
+                end
             end
         end
         for k, btn in pairs(self.viewBtns) do btn:SetSelected(k == self.view); btn:SetShown(showKinds) end
@@ -1012,14 +1137,14 @@ function LU.BuildPage(page)
             else h:SetPoint("TOP" .. pos[1], pos[2], -9); h:SetJustifyH(pos[1]) end
         end
         self.listFrame:ClearAllPoints()
-        self.listFrame:SetPoint("TOPLEFT", 0, (showRoles or isCook or l.leveling or favorable) and -74 or -44)
+        self.listFrame:SetPoint("TOPLEFT", 0, isEnch and -102 or (showRoles or isCook or l.leveling or favorable) and -74 or -44)
         self.listFrame:SetPoint("BOTTOMRIGHT", 0, 0)
 
         -- filtered and sorted rows: deals, then products, then demand
         local data = {}
         for _, e in ipairs(l.entries) do
             if (role == "all" or e.roles[role]) and (kind == "all" or e.kind == kind or (kind == "mat" and e.kind == "tool"))
-                and (not foodMats or (e.kind == "product" and LS.FoodMatch(e.id, food)) or (e.kind ~= "product" and foodMats[e.id])) then
+                and (not foodMats or (e.kind == "product" and (isEnch and enchMade[e.id] or not isEnch and LS.FoodMatch(e.id, food))) or (e.kind ~= "product" and foodMats[e.id])) then
                 local row = LS.Row(e)
                 data[#data + 1] = row
             end
@@ -1039,7 +1164,7 @@ function LU.BuildPage(page)
             -- One row per recipe, then its materials indented.
             local recs = {}
             for _, rec in ipairs(l.recipes) do
-                if (role == "all" or (rec.roles and rec.roles[role])) and LS.FoodMatch(rec.id, food) then
+                if (role == "all" or (rec.roles and rec.roles[role])) and RecipeShown(rec) then
                     local cost, missing, value = LS.RecipeCost(rec)
                     local costNow = LS.RecipeCost(rec, true)
                     local gain = (value and missing == 0) and (value - cost) or nil
@@ -1049,6 +1174,8 @@ function LU.BuildPage(page)
                 end
             end
             table.sort(recs, function(a, b)
+                -- Enchanting: highest level first.
+                if isEnch and (a.rec.level or 0) ~= (b.rec.level or 0) then return (a.rec.level or 0) > (b.rec.level or 0) end
                 if (a.gain ~= nil) ~= (b.gain ~= nil) then return a.gain ~= nil end
                 if a.gain and b.gain and a.gain ~= b.gain then return a.gain > b.gain end
                 return Tr(a.rec.name) < Tr(b.rec.name)
