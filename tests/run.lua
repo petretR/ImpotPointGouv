@@ -1047,6 +1047,107 @@ Check("AH sale mails added up out of order are still each a sale", function()
 end)
 
 
+Check("enchanting: part and stat rows instead of the roles", function()
+    local LS, LU = ns.Lists, ns.ListsUI
+    Assert(select(1, LS.EnchantKind("Enchant Boots - Greater Agility")) == "boots", "part")
+    Assert(select(2, LS.EnchantKind("Enchant Gloves - Healing Power")) == "hp", "Healing Power is healing, not spell power")
+    Assert(select(2, LS.EnchantKind("Enchant Gloves - Fire Power")) == "sp", "Fire Power is spell power")
+    Assert(select(2, LS.EnchantKind("Enchant Chest - Greater Stats")) == "stats", "all stats")
+    Assert(LS.EnchantKind("Dense Weightstone") == nil, "not an enchant")
+    Assert(LS.ENCH_SLOTS[1][1] == "chest" and LS.ENCH_SLOTS[#LS.ENCH_SLOTS][1] == "other", "parts: Chest first, Other last")
+    -- The game's names follow the client's language.
+    local fs, ft = LS.EnchantKind("Enchantement de bottes - Agilité inférieure")
+    Assert(fs == "boots" and ft == "agi", "French name: " .. tostring(fs) .. "/" .. tostring(ft))
+    Assert(LS.EnchantKind("Enchant 2H Weapon - Impact") == "2h", "2H weapon is not Weapon")
+    -- Stats in the Cooking filter's order (Cooking's AP has no enchant).
+    local last = 0
+    for _, f in ipairs(LS.FOOD_STATS) do
+        if f[1] ~= "ap" then
+            local j; for k, e in ipairs(LS.ENCH_STATS) do if e[1] == f[1] then j = k end end
+            Assert(j and j > last, "stat missing or out of the Cooking order: " .. f[1])
+            last = j
+        end
+    end
+    ns.UI.Toggle("lists")
+    LU.select = "enchant"
+    ns.db.settings.listView = "recipe"
+    local page = LU._page
+    page.view, page.enchSlot, page.enchStat = "recipe", "boots", "agi"
+    ns.UI.Refresh()
+    Assert(page.list.key == "enchant", "Enchanting list open")
+    Assert(not page.roleBtns.tank:IsShown(), "role buttons hidden")
+    Assert(page.slotBtns.boots:IsShown() and page.statBtns.agi:IsShown(), "part and stat rows shown")
+    Assert(page.slotBtns.boots.selected and page.statBtns.agi.selected, "filters selected")
+    local heads = 0
+    for _, row in ipairs(page.data) do
+        if row.head then
+            heads = heads + 1
+            Assert(row.rec.slot == "boots" and row.rec.stat == "agi", "other enchant shown: " .. tostring(row.rec.name))
+        end
+    end
+    Assert(heads > 0, "no boots agility enchant")
+    -- Tooltip: the enchant's effect, short when the wording allows it.
+    Assert(LU.ShortEffect("Permanently enchant gloves to increase Agility by 15.") == "+15 Agility", "increase X by N")
+    Assert(LU.ShortEffect("Permanently enchant boots to give +7 Agility.") == "+7 Agility", "give +N X")
+    Assert(LU.ShortEffect("Permanently enchant chest armor so it increases all of your stats by 4.") == "+4 All stats", "all stats")
+    Assert(LU.ShortEffect("Permanently enchant a cloak to give 3 agility.") == "+3 Agility", "give N x: " .. tostring(LU.ShortEffect("Permanently enchant a cloak to give 3 agility.")))
+    Assert(LU.ShortEffect("Permanently enchant a cloak to give 70 additional armor.") == "+70 Additional armor", "armor")
+    Assert(LU.ShortEffect("Permanently enchant a weapon to add +5 Spirit to it.") == "+5 Spirit", "add +N x to it: " .. tostring(LU.ShortEffect("Permanently enchant a weapon to add +5 Spirit to it.")))
+    Assert(LU.ShortEffect("Enchante une cape de façon permanente pour conférer +3 à l'Agilité.") == "+3 Agilité", "French")
+    local proc = "Permanently enchant a melee weapon to often heal for 75 to 125 and increase Strength by 100 for 15 sec when attacking in melee."
+    Assert(LU.ShortEffect("Permanently enchant boots to increase Agility by 7.") == "+7 Agility", "increase X by N")
+    Assert(LU.ShortEffect(proc) == proc, "a proc is kept as is, not +100 Strength")
+    local getDesc = C_Spell.GetSpellDescription
+    C_Spell.GetSpellDescription = function() return "Permanently enchant boots to increase Agility by 7." end
+    local lines = {}
+    rawset(GameTooltip, "AddLine", function(_, text) lines[#lines + 1] = text end)
+    local hovered
+    for _, r in ipairs(page.rows) do
+        if r.row and r.row.head and not r.row.id then r:GetScript("OnEnter")(r); hovered = true; break end
+    end
+    rawset(GameTooltip, "AddLine", nil)
+    C_Spell.GetSpellDescription = getDesc
+    Assert(hovered, "no enchant row to hover")
+    local found
+    for _, t in ipairs(lines) do if t == "+7 Agility" then found = true end end
+    Assert(found, "effect not in the tooltip")
+    -- Every recipe of the profession, highest level first; items made (oils, wands, rods) under Other.
+    local n, other = 0, 0
+    for _, t in pairs(ns.Data.allRecipes) do if t[2] == 10 then n = n + 1 end end
+    Assert(#page.list.recipes > 150 and #page.list.recipes <= n + 10, "every enchanting recipe: " .. #page.list.recipes)
+    for _, rec in ipairs(page.list.recipes) do if rec.id then other = other + 1; Assert(rec.slot == "other", "item made not under Other") end end
+    Assert(other > 0, "no item made")
+    page.enchSlot, page.enchStat = "all", "all"; ns.UI.Refresh()
+    local prev = math.huge
+    for _, row in ipairs(page.data) do
+        if row.head then
+            Assert((row.rec.level or 0) <= prev, "not highest level first: " .. tostring(row.rec.name))
+            prev = row.rec.level or 0
+        end
+    end
+    Assert(prev < 300, "levels not read")
+    page.enchSlot, page.enchStat = "boots", "agi"; ns.UI.Refresh()
+    Assert(not page.statBtns.int:IsShown() and page.statBtns.agi:IsShown() and page.statBtns.all:IsShown(), "no Intellect on boots: hidden")
+    -- The rows fit the list's width: tighter pills, then a smaller font.
+    rawset(page.main, "_w", 600); ns.UI.Refresh()
+    Assert(page.slotRow.width <= 600 and page.statRow.width <= 600, "rows wider than the list: " .. page.slotRow.width)
+    rawset(page.main, "_w", nil)
+    -- A part without that stat: back to every stat.
+    page.enchSlot = "chest"; ns.UI.Refresh()
+    Assert(page.enchStat == "all", "stat reset when the part has none")
+    -- Flat list: only the materials of the shown enchants.
+    page.enchSlot, page.enchStat = "boots", "agi"; page.view = "flat"; ns.UI.Refresh()
+    local mats = {}
+    for _, rec in ipairs(page.list.recipes) do
+        if rec.slot == "boots" and rec.stat == "agi" then for _, m in ipairs(rec.mats) do mats[m[1]] = true end end
+    end
+    for _, row in ipairs(page.data) do Assert(mats[row.id], "material of another enchant: " .. tostring(row.id)) end
+    page.view, page.enchSlot, page.enchStat = "recipe", "all", "all"
+    ns.db.settings.enchSlot, ns.db.settings.enchStat = nil, nil
+    -- Other lists keep the role buttons.
+    LU.select = "consum"; ns.UI.Refresh()
+    Assert(page.roleBtns.tank:IsShown() and not page.slotBtns.boots:IsShown(), "roles back on other lists")
+end)
 Check("stock counts the mail: read while the mailbox is open, kept once it closes", function()
     local key = ns.Ledger.CharKey()
     local saved = inbox
