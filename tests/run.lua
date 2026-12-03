@@ -1432,5 +1432,59 @@ Check("a morning scan is not partial: fewer listings, but every item still there
 end)
 
 
+Check("mailbox closed by the interaction event only: a later inbox update keeps the count", function()
+    for i = #inbox, 1, -1 do inbox[i] = nil end
+    local I = ns.Inventory
+    local base = I.Mail(123)
+    inbox[1] = { sender = "Bob", subject = "a", money = 0, items = 1 }
+    inbox[2] = { sender = "Bob", subject = "b", money = 0, items = 1 }
+    Fire("MAIL_SHOW")
+    Fire("MAIL_INBOX_UPDATE")
+    Assert(I.Mail(123) == base + 2, "read while open: " .. I.Mail(123))
+    -- Another window closing (type 1) does not end the mailbox.
+    Fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 1)
+    inbox[2] = nil
+    Fire("MAIL_INBOX_UPDATE")
+    Assert(I.Mail(123) == base + 1, "still open: " .. I.Mail(123))
+    -- No MAIL_CLOSED, only the interaction event: the emptied inbox is not read any more.
+    Fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 17)
+    inbox[1] = nil
+    Fire("MAIL_INBOX_UPDATE")
+    RunTimers(2)
+    Assert(I.Mail(123) == base + 1, "count wiped after the mailbox closed: " .. I.Mail(123))
+end)
+
+Check("last item taken just before closing the mailbox: no longer counted in the mail", function()
+    for i = #inbox, 1, -1 do inbox[i] = nil end
+    local I = ns.Inventory
+    inbox[1] = { sender = "Bob", subject = "a", money = 0, items = 1 }
+    Fire("MAIL_SHOW")
+    Fire("MAIL_INBOX_UPDATE")
+    local n = I.Mail(123)
+    -- The last mail is taken, the mailbox closes before any timer runs.
+    inbox[1] = nil
+    Fire("MAIL_INBOX_UPDATE")
+    Fire("MAIL_CLOSED")
+    RunTimers(2)
+    Assert(I.Mail(123) == n - 1, ("still in the mail: %d, expected %d"):format(I.Mail(123), n - 1))
+end)
+
+Check("origins caches refresh once a log is full and drops its oldest entry", function()
+    local O = ns.Origins
+    local saved = ns.db.tx
+    ns.db.tx = {
+        { t = time() - 30, k = "ah_buy", i = "Item 987690", q = 2, a = -200 },
+        { t = time() - 20, k = "ah_buy", i = "Item 987690", q = 2, a = -200 },
+    }
+    local k1 = O._LogKey()
+    Assert(O.Trading().items["Item 987690"].boughtN == 4, "bought 4")
+    -- Full log: the oldest entry goes as a new one comes, the length stays the same.
+    table.remove(ns.db.tx, 1)
+    table.insert(ns.db.tx, { t = time() - 10, k = "ah_buy", i = "Item 987690", q = 5, a = -500 })
+    Assert(O._LogKey() ~= k1, "same cache key after a new entry")
+    Assert(O.Trading().items["Item 987690"].boughtN == 7, "stale: " .. O.Trading().items["Item 987690"].boughtN)
+    ns.db.tx = saved
+end)
+
 print(("\n%d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end

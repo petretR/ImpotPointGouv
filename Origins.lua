@@ -67,10 +67,17 @@ O._UseReagents = UseReagents
 -- Splits the AH sales made since t0. Returns
 --   { farmed = net, bought = net, boughtCost = paid, crafted = net, n = sales, items = { [name] = { ... } } }
 -- trading profit = bought - boughtCost.
+-- Cache key of the logs: their lengths and their newest entries. Once a log is full each new entry drops
+-- the oldest one and its length stays the same; the newest entry (a new table) still changes.
+local function LogKey()
+    local loot, tx = ns.db.loot or {}, ns.db.tx or {}
+    return #loot .. ":" .. #tx .. ":" .. tostring(loot[#loot]) .. ":" .. tostring(tx[#tx])
+end
+O._LogKey = LogKey -- for tests
 local splitCache = {}
 function O.Split(t0)
     t0 = t0 or 0
-    local key = t0 .. ":" .. #(ns.db.loot or {}) .. ":" .. #(ns.db.tx or {})
+    local key = t0 .. ":" .. LogKey()
     if splitCache.key == key then return splitCache.v end
     local res = O.SplitRaw(t0)
     splitCache.key, splitCache.v = key, res
@@ -149,10 +156,10 @@ end
 --   lost  = { [name] = copper }              AH deposits lost on expired or cancelled listings
 -- A listing's deposit is lost when it expires or is cancelled (a sale returns it): each expired or
 -- cancelled listing costs the deposit per unit of the item's last listing before it, times its quantity.
--- Cached until a log grows.
+-- Cached until a log gets a new entry.
 local tradeCache = {}
 function O.Trading()
-    local key = #(ns.db.loot or {}) .. ":" .. #(ns.db.tx or {})
+    local key = LogKey()
     if tradeCache.key == key then return tradeCache.v end
     local lots, items = {}, {}
     for _, e in ipairs(Events(true)) do

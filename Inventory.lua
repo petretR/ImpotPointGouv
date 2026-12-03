@@ -270,16 +270,25 @@ local ev = CreateFrame("Frame")
 if ns.Profile then ns.Profile.Frame(ev, "Inventory") end
 for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
     "PLAYERBANKSLOTS_CHANGED", "PLAYERREAGENTBANKSLOTS_CHANGED", "AUCTION_HOUSE_SHOW", "OWNED_AUCTIONS_UPDATED",
-    "MAIL_SHOW", "MAIL_INBOX_UPDATE", "MAIL_CLOSED", "MAIL_SEND_INFO_UPDATE" }) do
+    "MAIL_SHOW", "MAIL_INBOX_UPDATE", "MAIL_CLOSED", "MAIL_SEND_INFO_UPDATE", "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
-local queued, mailQueued
+local queued
 local function Changed()
     if queued then return end
     queued = true
     C_Timer.After(0.3, function() queued = false; ns.Fire("INVENTORY_CHANGED") end)
 end
-ev:SetScript("OnEvent", function(_, event)
+-- The mailbox's interaction type (PLAYER_INTERACTION_MANAGER_FRAME_HIDE): Forever does not always send
+-- MAIL_CLOSED, and a mailbox still "open" for the addon would later read the emptied inbox.
+local MAIL_INTERACTION = Enum and Enum.PlayerInteractionType and Enum.PlayerInteractionType.MailInfo or 17
+local function MailClosed()
+    -- Read once more only if the game still has the inbox (mail taken just before closing);
+    -- an empty read here is the cleared inbox, not an empty mailbox: the last read stays.
+    if mailOpen and GetInboxNumItems and (GetInboxNumItems() or 0) > 0 then I.ScanMail(); Changed() end
+    mailOpen = false
+end
+ev:SetScript("OnEvent", function(_, event, arg1)
     if not ns.db then return end
     if event == "PLAYER_ENTERING_WORLD" or event == "BAG_UPDATE_DELAYED" then
         I.ScanBags()
@@ -299,15 +308,13 @@ ev:SetScript("OnEvent", function(_, event)
         -- An attachment added or removed: keep the list (see CaptureSend).
         sendItems = ReadSendItems()
     elseif event == "MAIL_CLOSED" then
-        -- Read once more only if the game still has the inbox (mail taken just before closing);
-        -- an empty read here is the cleared inbox, not an empty mailbox: the last read stays.
-        if mailOpen and GetInboxNumItems and (GetInboxNumItems() or 0) > 0 then I.ScanMail(); Changed() end
-        mailOpen = false
+        MailClosed()
+    elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
+        if arg1 == MAIL_INTERACTION then MailClosed() end
     elseif event == "MAIL_INBOX_UPDATE" then
-        -- During a collection this event fires for every mail: batch them.
-        if mailQueued then return end
-        mailQueued = true
-        C_Timer.After(1.5, function() mailQueued = false; I.ScanMail(); Changed() end)
+        -- Read right away, while the mailbox is open: a read put off could come after it closes and miss
+        -- the last item taken. Reading is cheap; the redraw is batched (Changed).
+        I.ScanMail(); Changed()
     elseif event == "AUCTION_HOUSE_SHOW" then
         if C_AuctionHouse and C_AuctionHouse.QueryOwnedAuctions then
             C_Timer.After(0.5, function() pcall(C_AuctionHouse.QueryOwnedAuctions, {}) end)
