@@ -570,18 +570,34 @@ local function ScanLog()
     return st, st.log
 end
 
--- Usual number of auctions: median of the last complete scans (nil if fewer than 2).
-local function UsualAuctions(log)
+-- Usual size of a complete scan: median of the last complete scans (nil if fewer than 2).
+-- field "auctions" (listings) or "items" (different items listed).
+local function Usual(log, field)
     local v = {}
     for k = #log, 1, -1 do
-        if not log[k].partial then v[#v + 1] = log[k].auctions end
+        if not log[k].partial and log[k][field] then v[#v + 1] = log[k][field] end
         if #v >= 5 then break end
     end
     if #v < 2 then return nil end
     table.sort(v)
     return v[math.floor((#v + 1) / 2)]
 end
+local function UsualAuctions(log) return Usual(log, "auctions") end
 P._UsualAuctions = UsualAuctions
+
+-- A partial answer from the server. The number of listings doubles between the morning and the
+-- evening (about 200 000 at 9 am, 400 000 at night), so it alone flagged every morning scan.
+-- The number of different items listed hardly moves (about 7 000 at any hour): it decides,
+-- and the number of listings only flags an answer far below even a morning one.
+function P.IsPartialScan(stats, log)
+    local n = stats.auctions or 0
+    if n > 0 and (stats.missing or 0) > n * 0.02 then return true end
+    local items, usualItems = stats.items, Usual(log, "items")
+    if items and usualItems and items < usualItems * 0.85 then return true end
+    local usual = UsualAuctions(log)
+    if usual and n < usual * 0.35 then return true end
+    return false
+end
 
 local ITEM_WAIT = 30 -- seconds to wait for the game to load listings it did not have item data for
 
@@ -613,7 +629,7 @@ local function ModernProcessFull()
         stats.t, stats.items, stats.missing = time(), nItems, #pending
         local st, log = ScanLog()
         local usual = UsualAuctions(log)
-        stats.partial = (n > 0 and #pending > n * 0.02) or (usual and n < usual * 0.6) or nil
+        stats.partial = P.IsPartialScan(stats, log) or nil
         log[#log + 1] = stats
         while #log > LOG_KEEP do table.remove(log, 1) end
         for id, a in pairs(scan.acc) do P.Record(id, a.low, a.qty, true, a.b) end

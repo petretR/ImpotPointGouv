@@ -1421,6 +1421,16 @@ Check("recipe materials: the recipe data comes before the hand-written fallbacks
         end
     end
 end)
+Check("a morning scan is not partial: fewer listings, but every item still there", function()
+    local P = ns.Prices
+    local log = { { auctions = 375637, items = 7145 }, { auctions = 264979, items = 7074 }, { auctions = 379798, items = 7162 },
+        { auctions = 274302, items = 7099 }, { auctions = 404467, items = 7207 } }
+    Assert(not P.IsPartialScan({ auctions = 206142, items = 7050, missing = 0 }, log), "9 am scan (206k listings, 7050 items) flagged")
+    Assert(P.IsPartialScan({ auctions = 206142, items = 4100, missing = 0 }, log), "half the items missing: partial")
+    Assert(P.IsPartialScan({ auctions = 90000, items = 7000, missing = 0 }, log), "far below even a morning scan: partial")
+    Assert(P.IsPartialScan({ auctions = 300000, items = 7100, missing = 9000 }, log), "listings the game never sent: partial")
+end)
+
 
 print(("\n%d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end
