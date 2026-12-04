@@ -123,7 +123,7 @@ local function EnsureChar()
         -- full name saved without a chat message
     end
     c.lastSeen = time()
-    c.level = UnitLevel and UnitLevel("player") or c.level
+    c.level = (UnitLevel and ns.Plain(UnitLevel("player"), nil)) or c.level
     L.ReadProfessions(c)
     db.snaps[guid] = db.snaps[guid] or {}
     return c, isNew
@@ -156,7 +156,7 @@ function L.AddTx(k, amount, info)
     end
     -- Where and at what level: to measure gold per zone and per level.
     if ns.Track then tx.z = ns.Track.Zone() end
-    tx.pl = UnitLevel and UnitLevel("player") or nil
+    tx.pl = UnitLevel and ns.Plain(UnitLevel("player"), nil) or nil
     local list = ns.db.tx
     list[#list + 1] = tx
     if #list > ns.MAX_TX then tremove(list, 1) end

@@ -351,6 +351,13 @@ function ns.GetItemCount(id)
     local fn = (C_Item and C_Item.GetItemCount) or GetItemCount
     return fn and fn(id) or 0
 end
+-- Value the addon may test or store: the 12.x client returns "secret" values in some situations (instances,
+-- combat), and testing one with if/and/or raises an error. A secret value gives the fallback.
+function ns.Plain(v, fallback)
+    if issecretvalue and issecretvalue(v) then return fallback end
+    return v
+end
+
 function ns.GetItemIcon(id)
     local fn = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
     return fn and fn(id) or nil

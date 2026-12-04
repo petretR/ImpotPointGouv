@@ -241,11 +241,13 @@ end
 local function Tick()
     if not ns.db then return end
     local key = Key()
-    if not key or (UnitIsAFK and UnitIsAFK("player")) then return end
+    if not key then return end
+    -- UnitIsAFK can come back as a secret boolean (in an instance): count the minute then.
+    if UnitIsAFK and ns.Plain(UnitIsAFK("player"), false) then return end
     ns.db.zt = ns.db.zt or {}
     ns.db.lt = ns.db.lt or {}
     local z = TR.Zone() or 0
-    local lvl = UnitLevel and UnitLevel("player") or 0
+    local lvl = (UnitLevel and ns.Plain(UnitLevel("player"), nil)) or 0
     local zt = ns.db.zt[key] or {}; ns.db.zt[key] = zt
     local lt = ns.db.lt[key] or {}; ns.db.lt[key] = lt
     zt[z] = (zt[z] or 0) + 60
