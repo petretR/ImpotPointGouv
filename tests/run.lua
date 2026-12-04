@@ -1485,6 +1485,17 @@ Check("origins caches refresh once a log is full and drops its oldest entry", fu
     Assert(O.Trading().items["Item 987690"].boughtN == 7, "stale: " .. O.Trading().items["Item 987690"].boughtN)
     ns.db.tx = saved
 end)
+Check("a secret AFK flag (12.x, in an instance) does not break the play-time tick", function()
+    local afk, sv = UnitIsAFK, issecretvalue
+    local secret = {}
+    issecretvalue = function(v) return v == secret end
+    UnitIsAFK = function() return secret end
+    Assert(ns.Plain(secret, false) == false and ns.Plain(true, false) == true, "Plain")
+    local ok, err = pcall(RunTimers, 130)
+    UnitIsAFK, issecretvalue = afk, sv
+    Assert(ok, "tick failed: " .. tostring(err))
+end)
+
 
 print(("\n%d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end
