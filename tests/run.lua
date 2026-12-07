@@ -1581,6 +1581,20 @@ Check("profession window: Queue with its own box queues that many", function()
     TradeSkillFrame, GetTradeSkillSelectionIndex, GetTradeSkillInfo, GetTradeSkillLine = tf, gi, info, line
 end)
 
+Check("opening a classic profession window adds the Queue button without error", function()
+    local tf, ca, n, info, line = TradeSkillFrame, TradeSkillCreateAllButton, GetNumTradeSkills, GetTradeSkillInfo, GetTradeSkillLine
+    TradeSkillFrame = CreateFrame("Frame"); TradeSkillFrame:Show()
+    TradeSkillCreateAllButton = CreateFrame("Button", nil, TradeSkillFrame)
+    GetNumTradeSkills = function() return 1 end
+    GetTradeSkillInfo = function() return "Attach Stew", "optimal", 0 end
+    GetTradeSkillLine = function() return "Cooking", 300, 300 end
+    local ok, err = pcall(function() Fire("TRADE_SKILL_SHOW"); RunTimers(1) end)
+    Assert(ok, "error: " .. tostring(err))
+    Assert(ns.Craft._queueButtons[TradeSkillFrame] ~= nil, "Queue button on the window")
+    TradeSkillFrame:Hide(); pcall(function() Fire("TRADE_SKILL_CLOSE"); RunTimers(1) end)
+    TradeSkillFrame, TradeSkillCreateAllButton, GetNumTradeSkills, GetTradeSkillInfo, GetTradeSkillLine = tf, ca, n, info, line
+end)
+
 
 print(("\n%d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end

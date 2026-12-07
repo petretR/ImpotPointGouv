@@ -1031,6 +1031,7 @@ local function ChooseAPI(event)
 end
 
 local anchorFrame
+local QueueButton -- defined further down, with the profession window helpers
 
 local function Attach(which)
     api = which
@@ -1234,14 +1235,15 @@ function CR.QueueSelected(count)
 end
 
 local queueButtons = {}
-local function QueueButton()
+CR._queueButtons = queueButtons
+QueueButton = function()
     local page = ProfessionsFrame and ProfessionsFrame:IsShown() and ProfessionsFrame.CraftingPage
     local parent, anchor
     if page and page.CreateAllButton then parent, anchor = page, page.CreateAllButton
-    elseif TradeSkillFrame and TradeSkillFrame:IsShown() and TradeSkillCreateAllButton then
-        parent, anchor = TradeSkillFrame, TradeSkillCreateAllButton
+    elseif TradeSkillFrame and TradeSkillFrame:IsShown() then
+        parent, anchor = TradeSkillFrame, TradeSkillCreateAllButton or TradeSkillFrame.CreateAllButton
     end
-    if not parent then return end
+    if not (parent and anchor) then return end
     if not queueButtons[parent] then
         -- Above Create All: our own quantity box (the game's box stops at what your bags can make) + Queue.
         local box = CreateFrame("EditBox", nil, parent)
