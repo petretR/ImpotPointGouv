@@ -34,8 +34,9 @@ local fonted = setmetatable({}, { __mode = "k" })
 local fontObjs = {}
 local function GameFont() return ns.db and ns.db.settings and ns.db.settings.gameFont end
 local function ApplyFont(o, size, bold)
+    -- Font objects' SetFont returns nothing: only an explicit false means the file failed.
     local ok = not GameFont() and o:SetFont(bold and FONT_SEMI or FONT_REG, size, "")
-    if not ok then o:SetFont(STANDARD_TEXT_FONT, size, "") end
+    if GameFont() or ok == false then o:SetFont(STANDARD_TEXT_FONT, size, "") end
     o:SetShadowOffset(0, 0)
 end
 local function FontObj(size, bold)
@@ -62,7 +63,7 @@ function T.SetFont(fs, size, bold)
         if jh then fs:SetJustifyH(jh) end
     else
         local ok = not GameFont() and fs:SetFont(bold and FONT_SEMI or FONT_REG, size, "")
-        if not ok then fs:SetFont(STANDARD_TEXT_FONT, size, "") end
+        if GameFont() or ok == false then fs:SetFont(STANDARD_TEXT_FONT, size, "") end
     end
     fs:SetShadowOffset(0, 0)
     fonted[fs] = { size, bold }
@@ -85,7 +86,7 @@ function T.RefreshFonts()
     for fs, f in pairs(fonted) do
         if not fontObjs[(f[2] and "B" or "R") .. f[1]] then
             local ok = not GameFont() and fs:SetFont(f[2] and FONT_SEMI or FONT_REG, f[1], "")
-            if not ok then fs:SetFont(STANDARD_TEXT_FONT, f[1], "") end
+            if GameFont() or ok == false then fs:SetFont(STANDARD_TEXT_FONT, f[1], "") end
         end
         local t = fs.GetText and fs:GetText()
         if t and t ~= "" then fs:SetText(""); fs:SetText(t) end

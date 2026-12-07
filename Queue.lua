@@ -1200,9 +1200,9 @@ function Q.Refresh()
             r.have:SetText(row.mine >= row.need and ("|cff5cd173" .. row.mine .. "|r") or row.mine)
             r.alts:SetText(row.alts > 0 and ("|cffe0a83d" .. row.alts .. "|r") or "|cff615f5c0|r")
             if row.src == "craft" then
-                r.buy:SetText((row.toCraft or 0) > 0 and ("|cff9ad98c" .. row.toCraft .. "|r") or "|cff5cd173✓|r")
+                r.buy:SetText((row.toCraft or 0) > 0 and ("|cff9ad98c" .. row.toCraft .. "|r") or "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t")
             else
-                r.buy:SetText(row.buy > 0 and ("|cffed5c52" .. row.buy .. "|r") or "|cff5cd173✓|r")
+                r.buy:SetText(row.buy > 0 and ("|cffed5c52" .. row.buy .. "|r") or "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t")
             end
             local s = SRC[row.src]
             local mx = row.src == "ah" and Q.MaxPrice(row.id)

@@ -1549,7 +1549,7 @@ Check("fonts: one font object per size, the game-font option switches them", fun
     local cf = CreateFont
     CreateFont = function(name)
         local o = { name = name }
-        function o:SetFont(path) self.path = path; return true end
+        function o:SetFont(path) self.path = path end -- like the game: returns nothing
         function o:SetShadowOffset() end
         made[#made + 1] = o
         return o
@@ -1559,6 +1559,7 @@ Check("fonts: one font object per size, the game-font option switches them", fun
     local used
     fs.SetFontObject = function(_, o) used = o end
     ns.Theme.SetFont(fs, 31, true)
+    ns.Theme.RefreshFonts()
     Assert(used and used.name == "ImpotPointGouvFontB31", "font object used")
     Assert(used.path:find("Inter") ~= nil, "Inter font, got " .. tostring(used.path))
     ns.db.settings.gameFont = true
