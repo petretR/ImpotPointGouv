@@ -6,6 +6,9 @@ Every pull request adds its lines under **Unreleased**; a release pull request t
 ## [Unreleased]
 
 ### Added
+- **Queue** button in the profession window, next to Create All: adds the selected recipe to the craft queue, as many as the window's quantity box says.
+- Craft queue: type how many of each recipe you want (Enter to apply, 0 removes it) instead of clicking − and +.
+- Options › Legacy talents: **Bartering rank** (5 % off vendor prices per rank). Reagents bought from a vendor cost that much less in margins and in the shopping list.
 - Overview: the chart is now Net worth, with Gold and Stock toggles. Gold alone is your gold over time as before; Stock alone the value of everything in stock; both stack them, gold at the bottom and stock above in another colour, the top line being your net worth, and the tooltip gives the total and each part. The stock value is recorded once an hour from now on (it can't be rebuilt for the past): before its first recording the chart shows the gold alone. Reset all data erases it. AH profit stays a view of its own.
 - Lists: favorite recipes. Right-click a recipe in Cooking or Alchemy, "★ Add to favorites" (recipes starred in the game's profession window count too). These lists then show only your favorites and their materials; the "★ Favorites" pill shows every recipe again.
 - Lists: a search box at the top of the left menu. The results replace the list: items of your lists whose name matches, then any other item with a price on your realm (accents ignored).

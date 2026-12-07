@@ -334,13 +334,20 @@ function P.VendorSell(id)
     return ns.db.vsell[id] -- learned earlier (fixed vendor price)
 end
 
--- Vendor purchase price: learned (exact) or estimated for known materials.
+-- Legacy talent Bartering (WoW Forever): 5 % off every vendor price per rank (2 ranks).
+-- Vendor prices are stored at full price and the discount is applied when read.
+function P.VendorDiscount()
+    local rank = ns.db and ns.db.settings and ns.db.settings.bartering or 0
+    return 1 - 0.05 * math.max(0, math.min(2, rank))
+end
+
+-- Vendor purchase price, after your discount: learned (exact) or estimated for known materials.
 function P.VendorBuy(id)
     local v = id and ns.db.vendor[id]
-    if v then return v, false end
+    if v then return math.floor(v * P.VendorDiscount() + 0.5), false end
     if id and P.SEED_VENDOR[id] then
         local sp = P.VendorSell(id)
-        if sp then return sp * 4, true end
+        if sp then return math.floor(sp * 4 * P.VendorDiscount() + 0.5), true end
     end
     return nil
 end
@@ -441,7 +448,8 @@ local function LearnMerchant()
         local name, _, price, quantity, numAvailable, _, _, extendedCost = ns.GetMerchantItemInfo(i)
         local id = P.ItemID(GetMerchantItemLink and GetMerchantItemLink(i))
         if id and price and price > 0 and (quantity or 0) > 0 and not extendedCost and numAvailable == -1 then
-            local unit = price / quantity
+            -- The merchant shows the price after your Bartering discount: store the full price.
+            local unit = math.floor(price / quantity / P.VendorDiscount() + 0.5)
             if ns.db.vendor[id] ~= unit then learned = learned + 1 end
             ns.db.vendor[id] = unit
             if name and name ~= "" then ns.db.items[id] = name end

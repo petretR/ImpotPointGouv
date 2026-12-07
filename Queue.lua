@@ -90,17 +90,28 @@ local function RecFrom(prof, name)
 end
 
 -- ------------------------------------------------------------ queue management
-function Q.Add(prof, name, n)
+function Q.Count(prof, name)
+    local e = prof and name and DB()[Key(prof, name)]
+    return e and e.n or 0
+end
+
+-- Sets how many of a recipe are queued (0 removes it).
+function Q.Set(prof, name, n)
     if not prof or not name then return end
     local db = DB()
     local k = Key(prof, name)
     local e = db[k] or { prof = prof, name = name, n = 0 }
-    e.n = math.max(0, e.n + (n or 1))
+    e.n = math.max(0, math.min(9999, math.floor(tonumber(n) or 0)))
     e.auto = nil
     e.owner = UnitGUID("player")
     db[k] = e.n > 0 and e or nil
     ns.Print((Tr("queue: %s ×%d")):format(name, e.n))
     Q.Refresh()
+end
+
+function Q.Add(prof, name, n)
+    if not prof or not name then return end
+    Q.Set(prof, name, Q.Count(prof, name) + (n or 1))
 end
 
 function Q.Clear()
@@ -969,12 +980,35 @@ local function Build(panel)
         r.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
         r.name = T.Text(r, 12); r.name:SetPoint("LEFT", 26, 0); r.name:SetWidth(124)
         r.keep = ns.Keep.Button(r); r.keep:SetPoint("LEFT", 154, 0)
-        r.minus = T.Button(r, "−", 20, 18, function() if r.entry then Q.Add(r.entry.prof, r.entry.name, -1) end end)
-        r.minus:SetPoint("LEFT", 204, 0)
-        r.count = T.Text(r, 12, { bold = true, justify = "CENTER" }); r.count:SetPoint("LEFT", r.minus, "RIGHT", 2, 0)
-        r.count:SetWidth(34)
-        r.plus = T.Button(r, "+", 20, 18, function() if r.entry then Q.Add(r.entry.prof, r.entry.name, 1) end end)
-        r.plus:SetPoint("LEFT", r.count, "RIGHT", 2, 0)
+        -- How many: type the number, Enter (or click away) to apply, 0 removes the recipe.
+        r.box = CreateFrame("EditBox", nil, r)
+        r.box:SetSize(56, 20); r.box:SetPoint("LEFT", 208, 0)
+        r.box:SetAutoFocus(false); r.box:SetNumeric(true); r.box:SetMaxLetters(4)
+        r.box:SetFontObject(ChatFontNormal); r.box:SetJustifyH("CENTER")
+        T.Surface(r.box, C.surface2, 5)
+        local function Apply(self)
+            local e = r.entry
+            if e and not e.inter and self:GetText() ~= "" then
+                local n = tonumber(self:GetText())
+                if n and n ~= e.n then Q.Set(e.prof, e.name, n) end
+            end
+            if e then self:SetText(tostring(e.n)) end
+        end
+        r.box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+        r.box:SetScript("OnEditFocusLost", Apply)
+        r.box:SetScript("OnEscapePressed", function(self)
+            if r.entry then self:SetText(tostring(r.entry.n)) end
+            self:SetScript("OnEditFocusLost", nil); self:ClearFocus(); self:SetScript("OnEditFocusLost", Apply)
+        end)
+        r.box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+        r.box:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine(Tr("Type how many, then Enter. 0 removes it."), 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        r.box:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        r.count = T.Text(r, 12, { bold = true, justify = "CENTER" }); r.count:SetPoint("CENTER", r.box, "CENTER", 0, 0)
+        r.count:SetWidth(56)
         r.profit = T.Text(r, 11, { justify = "RIGHT" }); r.profit:SetPoint("RIGHT", -2, 0)
         r.chan = T.Text(r, 10, { bold = true, justify = "RIGHT" }); r.chan:SetPoint("RIGHT", r.profit, "LEFT", -6, 0)
         r:EnableMouse(true)
@@ -1022,7 +1056,7 @@ local function Build(panel)
         view.qrows[i] = r
     end
     view.qempty = T.Text(qc, 12, { color = C.faint, justify = "CENTER", wrap = true,
-        text = Tr("Empty. Click Auto-fill, or right-click a recipe in the profession window.") })
+        text = Tr("Empty. Click Auto-fill, or pick a recipe in the profession window, set the quantity and click Queue (next to Create All).") })
     view.qempty:SetPoint("CENTER", 0, -10); view.qempty:SetWidth(320)
     view.qoff = 0
     qc:EnableMouseWheel(true)
@@ -1125,10 +1159,11 @@ function Q.Refresh()
             local qe = c.key and DB()[c.key]
             r.name:SetText(c.inter and ("|cff9ad98c" .. c.name .. Tr("|r  |cff615f5c· reagent|r"))
                 or (qe and qe.test and (c.name .. Tr("  |cff615f5c· test|r")) or c.name))
-            r.name:SetWidth(c.inter and 186 or 124) -- no keep button or +/- on an intermediate
+            r.name:SetWidth(c.inter and 186 or 124) -- no keep button or count box on an intermediate
             r.keep:SetItem(not c.inter and c.rec.pid or nil)
             r.count:SetText("×" .. c.n)
-            r.minus:SetShown(not c.inter); r.plus:SetShown(not c.inter)
+            r.count:SetShown(c.inter and true or false); r.box:SetShown(not c.inter)
+            if not r.box:HasFocus() then r.box:SetText(tostring(c.n)) end
             if c.ev.profit and not c.inter then
                 r.profit:SetText(ns.FormatMoney(c.ev.profit * c.n, { sign = true, color = true, short = true, iconSize = 10 }))
             else
