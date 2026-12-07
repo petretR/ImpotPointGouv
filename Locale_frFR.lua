@@ -33,6 +33,9 @@ ns.AddLocale("frFR", {
     -- Ledger.lua
     ["Outbid"] = "Surenchéri",
 
+    -- Theme.lua
+    ["Use the game's font"] = "Utiliser la police du jeu",
+
     -- UI.lua
     ["   minus what you paid"] = "   moins ce que tu as payé",
     ["   trading profit"] = "   bénéfice d'achat-revente",
@@ -84,6 +87,7 @@ ns.AddLocale("frFR", {
     ["Highest stock the adaptive target can reach for an item that sells well."] = "Stock le plus haut que la cible adaptative peut atteindre pour un objet qui se vend bien.",
     ["history erased. The tax office starts over."] = "historique effacé. Le fisc repart de zéro.",
     ["History"] = "Historique",
+    ["If some labels or buttons show no text, the game's own font draws every text of the addon instead."] = "Si des libellés ou boutons n'affichent pas de texte, la police du jeu dessine tous les textes de l'addon à la place.",
     ["ImpotPointGouv mailbox "] = "boîte aux lettres ImpotPointGouv ",
     ["ImpotPointGouv mailbox"] = "Boîte aux lettres ImpotPointGouv",
     ["ImpotPointGouv: erase all history (transactions, charts, characters)?\nThis cannot be undone."] = "ImpotPointGouv : effacer tout l'historique (transactions, graphiques, personnages) ?\nC'est irréversible.",
@@ -302,7 +306,7 @@ ns.AddLocale("frFR", {
     ["%d recipes  ·  %d profitable  ·  prices updated %s"] = "%d recettes  ·  %d rentables  ·  prix mis à jour %s",
     ["+ Queue"] = "+ File",
     ["Add one to the craft queue (right-click a recipe in the list does the same)."] = "En ajoute un à la file de craft (clic droit sur une recette de la liste fait pareil).",
-    ["Add the selected recipe to the ImpotPointGouv craft queue, as many as the quantity box says."] = "Ajoute la recette sélectionnée à la file de craft ImpotPointGouv, autant que la case de quantité.",
+    ["Add the selected recipe to the ImpotPointGouv craft queue, as many as the box next to it says (Enter in the box works too)."] = "Ajoute la recette sélectionnée à la file de craft ImpotPointGouv, autant que la case à côté (Entrée dans la case marche aussi).",
     ["AH"] = "HV",
     ["Click: details   ·   Right-click: add to queue"] = "Clic : détails   ·   Clic droit : ajouter à la file",
     ["Click: show / hide the craft advisor"] = "Clic : afficher / masquer le conseiller de craft",
@@ -365,7 +369,7 @@ ns.AddLocale("frFR", {
     ["Crafted as a reagent for the recipes below it in the queue: not sold, not mailed."] = "Crafté comme composant des recettes en dessous dans la file : ni vendu, ni envoyé.",
     ["Crafting %s ×%d…"] = "Craft de %s ×%d…",
     ["Crafts every queued copy of the next recipe."] = "Crafte toutes les copies en file de la recette suivante.",
-    ["Empty. Click Auto-fill, or pick a recipe in the profession window, set the quantity and click Queue (next to Create All)."] = "Vide. Clique sur Remplir auto, ou choisis une recette dans la fenêtre du métier, règle la quantité et clique sur File (à côté de Tout créer).",
+    ["Empty. Click Auto-fill, or pick a recipe in the profession window, type how many in the box above Create All and click Queue."] = "Vide. Clique sur Remplir auto, ou choisis une recette dans la fenêtre du métier, tape le nombre dans la case au-dessus de Tout créer et clique sur File.",
     ["Fills the queue with what's worth crafting now, in the right quantities and within your budget. Shift-click: all your professions."] = "Remplit la file avec ce qui vaut la peine d'être crafté maintenant, en bonnes quantités et dans ton budget. Maj-clic : tous tes métiers.",
     ["First batch (no market data)"] = "Premier lot (sans données de marché)",
     ["First batch, share of AH daily sales"] = "Premier lot, part des ventes HV par jour",

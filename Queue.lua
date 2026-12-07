@@ -1056,7 +1056,7 @@ local function Build(panel)
         view.qrows[i] = r
     end
     view.qempty = T.Text(qc, 12, { color = C.faint, justify = "CENTER", wrap = true,
-        text = Tr("Empty. Click Auto-fill, or pick a recipe in the profession window, set the quantity and click Queue (next to Create All).") })
+        text = Tr("Empty. Click Auto-fill, or pick a recipe in the profession window, type how many in the box above Create All and click Queue.") })
     view.qempty:SetPoint("CENTER", 0, -10); view.qempty:SetWidth(320)
     view.qoff = 0
     qc:EnableMouseWheel(true)

@@ -6,7 +6,8 @@ Every pull request adds its lines under **Unreleased**; a release pull request t
 ## [Unreleased]
 
 ### Added
-- **Queue** button in the profession window, next to Create All: adds the selected recipe to the craft queue, as many as the window's quantity box says.
+- Options: "Use the game's font", in case some labels or buttons show no text (some pills, Setup guide).
+- **Queue** button in the profession window, above Create All, with its own quantity box (the game's box stops at what your bags can make): adds the selected recipe to the craft queue that many times. The box remembers the last number.
 - Craft queue: type how many of each recipe you want (Enter to apply, 0 removes it) instead of clicking − and +.
 - Options › Legacy talents: **Bartering rank** (5 % off vendor prices per rank). Reagents bought from a vendor cost that much less in margins and in the shopping list.
 - Overview: the chart is now Net worth, with Gold and Stock toggles. Gold alone is your gold over time as before; Stock alone the value of everything in stock; both stack them, gold at the bottom and stock above in another colour, the top line being your net worth, and the tooltip gives the total and each part. The stock value is recorded once an hour from now on (it can't be rebuilt for the past): before its first recording the chart shows the gold alone. Reset all data erases it. AH profit stays a view of its own.
@@ -48,6 +49,7 @@ Every pull request adds its lines under **Unreleased**; a release pull request t
 - AH: the Buy reagents, Post and Cancel undercut buttons next to Scan, and the "Selling at the AH" settings that went with them. Buying and posting stay with the AH or Auctionator; the addon keeps the shopping list and the prices. The AH bar shrinks to one compact row: the Scan button and its status line. The "click Scan" reminder is gone: the bar already says how long ago the last full scan was.
 
 ### Fixed
+- Labels and buttons left blank (Market "All" and "AH flip", "Setup guide"…): every text now uses one font object per size, set again once in the world, which redraws them all.
 - Lua error every minute in instances (Track.lua:244, "attempt to perform boolean test on a secret boolean value"): the 12.x client can return the AFK flag and the level as secret values there. They are now checked with `issecretvalue` (new `ns.Plain`) before being tested.
 - Stock tab: the mail count could be wiped again when the game closed the mailbox without its MAIL_CLOSED event (seen on Forever): the mailbox now also ends with the interaction window's close event. The last item taken just before closing the mailbox is no longer left counted in the mail (the inbox is read right away instead of 1.5 s later).
 - Stock tab (Watched list) and the trading split: once the loot or gold log was full (each new entry drops the oldest one), their figures stopped following new purchases and sales until a /reload. The cache now also follows the newest entry of each log.
