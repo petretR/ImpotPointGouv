@@ -49,6 +49,7 @@ Every pull request adds its lines under **Unreleased**; a release pull request t
 - AH: the Buy reagents, Post and Cancel undercut buttons next to Scan, and the "Selling at the AH" settings that went with them. Buying and posting stay with the AH or Auctionator; the addon keeps the shopping list and the prices. The AH bar shrinks to one compact row: the Scan button and its status line. The "click Scan" reminder is gone: the bar already says how long ago the last full scan was.
 
 ### Fixed
+- The Queue button did not appear in the profession window, and opening the window raised a Lua error (`attempt to call global 'QueueButton'`) that stopped the rest of the advisor setup.
 - Labels and buttons left blank (Market "All" and "AH flip", "Setup guide"…): every text now uses one font object per size, set again once in the world, which redraws them all.
 - Lua error every minute in instances (Track.lua:244, "attempt to perform boolean test on a secret boolean value"): the 12.x client can return the AFK flag and the level as secret values there. They are now checked with `issecretvalue` (new `ns.Plain`) before being tested.
 - Stock tab: the mail count could be wiped again when the game closed the mailbox without its MAIL_CLOSED event (seen on Forever): the mailbox now also ends with the interaction window's close event. The last item taken just before closing the mailbox is no longer left counted in the mail (the inbox is read right away instead of 1.5 s later).
