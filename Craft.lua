@@ -1042,6 +1042,7 @@ local function Attach(which)
     local realFrame = f
     api.Frame = function() return realFrame end
     local icon = CR.SideIcon(f)
+    QueueButton()
     if f and not CR.hooked then CR.hooked = {} end
     if f and not CR.hooked[f] then
         CR.hooked[f] = true
@@ -1193,6 +1194,61 @@ function CR.Show()
     CR.Refresh()
     CR.SetTab(ns.db.settings.craftTab or "recipes")
     CR.UpdateIcon()
+end
+
+-- ------------------------------------------------------------ "Queue" button in the Blizzard window
+-- Queues the recipe selected in the profession window, as many as its quantity box says.
+local function SelectedInWindow()
+    -- New window (ProfessionsFrame): the recipe shown and the "create multiple" box.
+    local page = ProfessionsFrame and ProfessionsFrame:IsShown() and ProfessionsFrame.CraftingPage
+    if page and page.SchematicForm then
+        local form = page.SchematicForm
+        local ok, info = pcall(function() return form.GetRecipeInfo and form:GetRecipeInfo() end)
+        if not (ok and info) then
+            local s = form.recipeSchematic or (form.GetRecipeSchematic and form:GetRecipeSchematic())
+            info = s and s.recipeID and C_TradeSkillUI.GetRecipeInfo(s.recipeID)
+        end
+        local box = page.CreateMultipleInputBox
+        local n = box and ((box.GetValue and box:GetValue()) or (box.GetNumber and box:GetNumber())) or 1
+        return info and info.name, n, Modern.Line()
+    end
+    -- Classic window (TradeSkillFrame): the selected line and its quantity box.
+    if TradeSkillFrame and TradeSkillFrame:IsShown() and GetTradeSkillSelectionIndex then
+        local i = GetTradeSkillSelectionIndex()
+        local name, kind = i and GetTradeSkillInfo(i)
+        if kind == "header" then name = nil end
+        local n = TradeSkillInputBox and TradeSkillInputBox.GetNumber and TradeSkillInputBox:GetNumber() or 1
+        return name, n, GetTradeSkillLine and (GetTradeSkillLine())
+    end
+end
+
+function CR.QueueSelected()
+    local name, n, line = SelectedInWindow()
+    if not (name and ns.Queue) then
+        ns.Print(Tr("Select a recipe in the profession window first."))
+        return
+    end
+    n = math.max(1, math.floor(tonumber(n) or 1))
+    ns.Queue.Add(profName or line, name, n)
+end
+
+local queueButtons = {}
+local function QueueButton()
+    local page = ProfessionsFrame and ProfessionsFrame:IsShown() and ProfessionsFrame.CraftingPage
+    local parent, anchor
+    if page and page.CreateAllButton then parent, anchor = page, page.CreateAllButton
+    elseif TradeSkillFrame and TradeSkillFrame:IsShown() and TradeSkillCreateAllButton then
+        parent, anchor = TradeSkillFrame, TradeSkillCreateAllButton
+    end
+    if not parent then return end
+    if not queueButtons[parent] then
+        local b = T.Button(parent, Tr("Queue"), 70, (anchor:GetHeight() or 22), CR.QueueSelected)
+        b:SetPoint("RIGHT", anchor, "LEFT", -4, 0)
+        b:SetFrameLevel((anchor:GetFrameLevel() or 1) + 1)
+        b.tooltip = Tr("Add the selected recipe to the ImpotPointGouv craft queue, as many as the quantity box says.")
+        queueButtons[parent] = b
+    end
+    queueButtons[parent]:Show()
 end
 
 -- Selection made in the Blizzard window -> update the detail.

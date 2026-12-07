@@ -1496,6 +1496,54 @@ Check("a secret AFK flag (12.x, in an instance) does not break the play-time tic
     Assert(ok, "tick failed: " .. tostring(err))
 end)
 
+Check("Bartering: vendor prices stored at full price, read with the discount", function()
+    local P = ns.Prices
+    local saved = ns.db.settings.bartering
+    ns.db.settings.bartering = 2
+    local gn, gl, ginfo = GetMerchantNumItems, GetMerchantItemLink, GetMerchantItemInfo
+    local cmf = C_MerchantFrame; C_MerchantFrame = nil
+    GetMerchantNumItems = function() return 1 end
+    GetMerchantItemLink = function() return "|cffffffff|Hitem:783001::::::::60:::::|h[Spice]|h|r" end
+    GetMerchantItemInfo = function() return "Spice", nil, 90, 1, -1, true, true, false end -- 100 shown at 90 with 10 % off
+    Fire("MERCHANT_SHOW"); RunTimers(1)
+    Assert(ns.db.vendor[783001] == 100, "stored full price, got " .. tostring(ns.db.vendor[783001]))
+    Assert(P.VendorBuy(783001) == 90, "read with 10 % off, got " .. tostring(P.VendorBuy(783001)))
+    ns.db.settings.bartering = 0
+    Assert(P.VendorBuy(783001) == 100, "no discount at rank 0")
+    Fire("MERCHANT_CLOSED")
+    GetMerchantNumItems, GetMerchantItemLink, GetMerchantItemInfo, C_MerchantFrame = gn, gl, ginfo, cmf
+    ns.db.vendor[783001], ns.db.settings.bartering = nil, saved
+end)
+Check("queue: set a typed count, 0 removes the recipe", function()
+    local Q = ns.Queue
+    Q.Set("Cooking", "Test Stew", 28)
+    Assert(Q.Count("Cooking", "Test Stew") == 28, "set 28")
+    Q.Add("Cooking", "Test Stew", 2)
+    Assert(Q.Count("Cooking", "Test Stew") == 30, "add 2 -> 30")
+    Q.Set("Cooking", "Test Stew", "12")
+    Assert(Q.Count("Cooking", "Test Stew") == 12, "typed text 12")
+    Q.Set("Cooking", "Test Stew", 0)
+    Assert(Q.Count("Cooking", "Test Stew") == 0, "0 removes")
+end)
+Check("profession window: Queue button adds the selected recipe times the quantity box", function()
+    local Q, CR = ns.Queue, ns.Craft
+    local gi = GetTradeSkillSelectionIndex
+    local tf, box, info = TradeSkillFrame, TradeSkillInputBox, GetTradeSkillInfo
+    TradeSkillFrame = { IsShown = function() return true end }
+    TradeSkillInputBox = { GetNumber = function() return 7 end }
+    GetTradeSkillSelectionIndex = function() return 3 end
+    GetTradeSkillInfo = function() return "Window Stew", "optimal", 5 end
+    local line = GetTradeSkillLine
+    GetTradeSkillLine = function() return "Cooking", 300, 300 end
+    CR.QueueSelected()
+    local n = 0
+    for _, e in pairs(ns.db.queue or {}) do if e.name == "Window Stew" then n = e.n end end
+    Assert(n == 7, "queued 7, got " .. n)
+    for k, e in pairs(ns.db.queue or {}) do if e.name == "Window Stew" then ns.db.queue[k] = nil end end
+    TradeSkillFrame, TradeSkillInputBox, GetTradeSkillSelectionIndex, GetTradeSkillInfo = tf, box, gi, info
+    GetTradeSkillLine = line
+end)
+
 
 print(("\n%d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end

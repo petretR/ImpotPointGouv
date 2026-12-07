@@ -23,7 +23,7 @@ local function Events(withVendor)
         local kind = SRC[e.s]
         if kind and e.i then
             ev[#ev + 1] = { t = e.t, name = e.i, id = e.id, kind = kind, qty = e.n or 1,
-                unit = kind == "bought" and e.id and ns.db.vendor and ns.db.vendor[e.id] or nil }
+                unit = kind == "bought" and e.id and ns.db.vendor and ns.db.vendor[e.id] and ns.Prices.VendorBuy(e.id) or nil }
         end
     end
     for _, tx in ipairs(ns.db.tx or {}) do

@@ -662,6 +662,11 @@ local function BuildSettings(page)
         if ns.Route and ns.Route.ResetRecipes then ns.Route.ResetRecipes() end
         ns.Fire("PRICES_CHANGED")
     end, 1, plain, "Each rank gives cooking recipes a 10 % chance of one more result: margins and leveling routes count it on average.")
+    Stepper(2, "Bartering rank", function() return st().bartering or 0 end, function(v)
+        st().bartering = math.max(0, math.min(2, v))
+        if ns.Route and ns.Route.ResetRecipes then ns.Route.ResetRecipes() end
+        ns.Fire("PRICES_CHANGED")
+    end, 1, plain, "Each rank takes 5 % off vendor prices: reagents bought from a vendor cost that much less in margins and the shopping list.")
     Head(2, "Selling at the AH")
     Stepper(2, "Stock target cap", function() return R().maxQty end, Clamp("maxQty", 1, 1000), 10, plain,
         "Highest stock the adaptive target can reach for an item that sells well.")
