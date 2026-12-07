@@ -1596,6 +1596,23 @@ Check("opening a classic profession window adds the Queue button without error",
     TradeSkillFrame, TradeSkillCreateAllButton, GetNumTradeSkills, GetTradeSkillInfo, GetTradeSkillLine = tf, ca, n, info, line
 end)
 
+Check("tooltip: average AH buy price, what is still held and the price to sell it at", function()
+    local O = ns.Origins
+    local saved = ns.db.tx
+    ns.db.tx = {
+        { t = time() - 300, k = "ah_buy", i = "Tip Meat", q = 20, a = -2000 },  -- 100 each
+        { t = time() - 200, k = "ah_buy", i = "Tip Meat", q = 20, a = -4000 },  -- 200 each
+        { t = time() - 100, k = "ah_sale", i = "Tip Meat", q = 20, a = 5000 },  -- the oldest 20 are gone
+    }
+    local lines = O.TooltipLines(nil, "Tip Meat")
+    Assert(lines and #lines == 2, "two lines")
+    Assert(lines[1]:find("40") ~= nil, "40 bought: " .. lines[1])
+    Assert(lines[2]:find("^20 ") ~= nil, "20 still held: " .. lines[2])
+    Assert(O.Trading().items["Tip Meat"].ahPaid == 6000, "paid 6000")
+    Assert(O.TooltipLines(nil, "Never Bought") == nil, "nothing for an item never bought")
+    ns.db.tx = saved
+end)
+
 
 print(("\n%d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end
