@@ -674,6 +674,10 @@ local function BuildSettings(page)
         function(v) st().vendorHints = v end, "At the vendor: a tooltip line and a chat line when an item is worth much more at the AH. /ipg sold for the week.")
     Toggle(2, "Share scan prices with Auctionator", function() return st().shareAuctionator ~= false end,
         function(v) st().shareAuctionator = v end, "Each item scanned here also updates Auctionator's price, so its tooltip stays in sync.")
+    Toggle(2, "Use the game's font", function() return st().gameFont end, function(v)
+        st().gameFont = v or nil
+        T.RefreshFonts()
+    end, "If some labels or buttons show no text, the game's own font draws every text of the addon instead.")
     Head(2, "Data")
     local setupB = T.Button(cols[2], Tr("Setup guide"), 140, 28, function() ns.Setup.Show() end)
     setupB:SetPoint("TOPLEFT", 16, y[2]); y[2] = y[2] - 38

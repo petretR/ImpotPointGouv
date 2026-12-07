@@ -1544,6 +1544,43 @@ Check("profession window: Queue button adds the selected recipe times the quanti
     GetTradeSkillLine = line
 end)
 
+Check("fonts: one font object per size, the game-font option switches them", function()
+    local made = {}
+    local cf = CreateFont
+    CreateFont = function(name)
+        local o = { name = name }
+        function o:SetFont(path) self.path = path; return true end
+        function o:SetShadowOffset() end
+        made[#made + 1] = o
+        return o
+    end
+    local holder = CreateFrame("Frame")
+    local fs = holder:CreateFontString()
+    local used
+    fs.SetFontObject = function(_, o) used = o end
+    ns.Theme.SetFont(fs, 31, true)
+    Assert(used and used.name == "ImpotPointGouvFontB31", "font object used")
+    Assert(used.path:find("Inter") ~= nil, "Inter font, got " .. tostring(used.path))
+    ns.db.settings.gameFont = true
+    ns.Theme.RefreshFonts()
+    Assert(used.path == STANDARD_TEXT_FONT, "game font after the option, got " .. tostring(used.path))
+    ns.db.settings.gameFont = nil
+    ns.Theme.RefreshFonts()
+    Assert(used.path:find("Inter") ~= nil, "back to Inter")
+    CreateFont = cf
+end)
+Check("profession window: Queue with its own box queues that many", function()
+    local tf, gi, info, line = TradeSkillFrame, GetTradeSkillSelectionIndex, GetTradeSkillInfo, GetTradeSkillLine
+    TradeSkillFrame = { IsShown = function() return true end }
+    GetTradeSkillSelectionIndex = function() return 2 end
+    GetTradeSkillInfo = function() return "Box Stew", "optimal", 0 end -- nothing in the bags: the game's box says 0
+    GetTradeSkillLine = function() return "Cooking", 300, 300 end
+    ns.Craft.QueueSelected(30)
+    Assert(ns.Queue.Count("Cooking", "Box Stew") == 30, "30 queued, got " .. ns.Queue.Count("Cooking", "Box Stew"))
+    ns.Queue.Set("Cooking", "Box Stew", 0)
+    TradeSkillFrame, GetTradeSkillSelectionIndex, GetTradeSkillInfo, GetTradeSkillLine = tf, gi, info, line
+end)
+
 
 print(("\n%d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end

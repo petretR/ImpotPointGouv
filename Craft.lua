@@ -1222,8 +1222,9 @@ local function SelectedInWindow()
     end
 end
 
-function CR.QueueSelected()
+function CR.QueueSelected(count)
     local name, n, line = SelectedInWindow()
+    if count then n = count end
     if not (name and ns.Queue) then
         ns.Print(Tr("Select a recipe in the profession window first."))
         return
@@ -1242,10 +1243,28 @@ local function QueueButton()
     end
     if not parent then return end
     if not queueButtons[parent] then
-        local b = T.Button(parent, Tr("Queue"), 70, (anchor:GetHeight() or 22), CR.QueueSelected)
-        b:SetPoint("RIGHT", anchor, "LEFT", -4, 0)
-        b:SetFrameLevel((anchor:GetFrameLevel() or 1) + 1)
-        b.tooltip = Tr("Add the selected recipe to the ImpotPointGouv craft queue, as many as the quantity box says.")
+        -- Above Create All: our own quantity box (the game's box stops at what your bags can make) + Queue.
+        local box = CreateFrame("EditBox", nil, parent)
+        box:SetSize(44, 22); box:SetAutoFocus(false); box:SetNumeric(true); box:SetMaxLetters(4)
+        box:SetFontObject(ChatFontNormal); box:SetJustifyH("CENTER")
+        T.Surface(box, T.C.surface2, 5)
+        box:SetText(tostring(ns.db.settings.queueQty or 20))
+        local function Count()
+            local n = tonumber(box:GetText())
+            if not n or n < 1 then n = 1 end
+            ns.db.settings.queueQty = n
+            box:SetText(tostring(n))
+            return n
+        end
+        box:SetScript("OnEnterPressed", function(self) self:ClearFocus(); CR.QueueSelected(Count()) end)
+        box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+        box:SetScript("OnEditFocusLost", function() Count() end)
+        box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+        local b = T.Button(parent, Tr("Queue"), 70, 22, function() box:ClearFocus(); CR.QueueSelected(Count()) end)
+        b:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 0, 6)
+        box:SetPoint("LEFT", b, "RIGHT", 6, 0)
+        b:SetFrameLevel((anchor:GetFrameLevel() or 1) + 1); box:SetFrameLevel(b:GetFrameLevel())
+        b.tooltip = Tr("Add the selected recipe to the ImpotPointGouv craft queue, as many as the box next to it says (Enter in the box works too).")
         queueButtons[parent] = b
     end
     queueButtons[parent]:Show()

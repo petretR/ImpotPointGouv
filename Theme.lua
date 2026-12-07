@@ -29,9 +29,41 @@ T.WHITE, T.CIRCLE = WHITE, CIRCLE
 -- ------------------------------------------------------------ text
 -- Every text drawn with our font, to draw it again once the font files are loaded (weak keys: no leak).
 local fonted = setmetatable({}, { __mode = "k" })
+-- One font object per size and weight: setting its font again redraws every text that uses it, and
+-- Options › "Use the game's font" switches them all to the game font (in case a label stays blank).
+local fontObjs = {}
+local function GameFont() return ns.db and ns.db.settings and ns.db.settings.gameFont end
+local function ApplyFont(o, size, bold)
+    local ok = not GameFont() and o:SetFont(bold and FONT_SEMI or FONT_REG, size, "")
+    if not ok then o:SetFont(STANDARD_TEXT_FONT, size, "") end
+    o:SetShadowOffset(0, 0)
+end
+local function FontObj(size, bold)
+    if not CreateFont then return nil end
+    local key = (bold and "B" or "R") .. size
+    local o = fontObjs[key]
+    if not o then
+        o = CreateFont("ImpotPointGouvFont" .. key)
+        o.ipgSize, o.ipgBold = size, bold
+        ApplyFont(o, size, bold)
+        fontObjs[key] = o
+    end
+    return o
+end
 function T.SetFont(fs, size, bold)
-    local ok = fs:SetFont(bold and FONT_SEMI or FONT_REG, size, "")
-    if ok == false then fs:SetFont(STANDARD_TEXT_FONT, size, "") end
+    local o = FontObj(size, bold)
+    if o and fs.SetFontObject then
+        -- Keep the colour and alignment the text already had (a font object brings its own).
+        local r, g, b, a
+        if fs.GetTextColor then r, g, b, a = fs:GetTextColor() end
+        local jh = fs.GetJustifyH and fs:GetJustifyH()
+        fs:SetFontObject(o)
+        if r then fs:SetTextColor(r, g, b, a) end
+        if jh then fs:SetJustifyH(jh) end
+    else
+        local ok = not GameFont() and fs:SetFont(bold and FONT_SEMI or FONT_REG, size, "")
+        if not ok then fs:SetFont(STANDARD_TEXT_FONT, size, "") end
+    end
     fs:SetShadowOffset(0, 0)
     fonted[fs] = { size, bold }
 end
@@ -45,10 +77,17 @@ if preload then
     preload:SetAlpha(0)
 end
 function T.RefreshFonts()
+    for _, o in pairs(fontObjs) do
+        -- Through another font first, so the game really loads the file again.
+        o:SetFont(STANDARD_TEXT_FONT, o.ipgSize, "")
+        ApplyFont(o, o.ipgSize, o.ipgBold)
+    end
     for fs, f in pairs(fonted) do
+        if not fontObjs[(f[2] and "B" or "R") .. f[1]] then
+            local ok = not GameFont() and fs:SetFont(f[2] and FONT_SEMI or FONT_REG, f[1], "")
+            if not ok then fs:SetFont(STANDARD_TEXT_FONT, f[1], "") end
+        end
         local t = fs.GetText and fs:GetText()
-        local ok = fs:SetFont(f[2] and FONT_SEMI or FONT_REG, f[1], "")
-        if ok == false then fs:SetFont(STANDARD_TEXT_FONT, f[1], "") end
         if t and t ~= "" then fs:SetText(""); fs:SetText(t) end
     end
 end
