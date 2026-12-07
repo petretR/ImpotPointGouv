@@ -6,6 +6,7 @@ Every pull request adds its lines under **Unreleased**; a release pull request t
 ## [Unreleased]
 
 ### Added
+- Item tooltips: for an item you bought at the AH, your average price per unit and how many you bought; if you still hold some, the lowest price to sell them at a profit (after the AH cut); and the AH price now with the difference in %. Option "Your AH buy price in item tooltips".
 - Options: "Use the game's font", in case some labels or buttons show no text (some pills, Setup guide).
 - **Queue** button in the profession window, above Create All, with its own quantity box (the game's box stops at what your bags can make): adds the selected recipe to the craft queue that many times. The box remembers the last number.
 - Craft queue: type how many of each recipe you want (Enter to apply, 0 removes it) instead of clicking − and +.

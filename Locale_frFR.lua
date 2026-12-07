@@ -81,6 +81,7 @@ ns.AddLocale("frFR", {
     ["Farmed or looted"] = "Farmé ou looté",
     ["First batch at most"] = "Premier lot, au plus",
     ["First batch of a new craft: at most this many, and a small share of what the AH sells per day."] = "Premier lot d'un nouveau craft : au plus cette quantité, et une petite part de ce que l'HV vend par jour.",
+    ["For an item you bought at the AH: your average price per unit, how many you still hold, the lowest price to sell them at a profit and the AH price now."] = "Pour un objet acheté à l'HV : ton prix moyen à l'unité, combien il t'en reste, le prix minimum pour les revendre avec bénéfice et le prix HV actuel.",
     ["General"] = "Général",
     ["Gold on every character. With Stock on too, gold is the bottom layer."] = "L'or de tous tes personnages. Avec Stock aussi, l'or est la couche du bas.",
     ["Gold"] = "Or",
@@ -155,6 +156,7 @@ ns.AddLocale("frFR", {
     ["Where your AH sales came from"] = "D'où viennent tes ventes à l'HV",
     ["White gear rarely sells at the AH."] = "L'équipement blanc se vend rarement à l'HV.",
     ["White gear: vendor price only"] = "Équipement blanc : prix marchand seulement",
+    ["Your AH buy price in item tooltips"] = "Ton prix d'achat HV dans les infobulles",
     ["Your characters: gold, professions, bank and crafter roles."] = "Tes personnages : or, métiers, rôles banque et artisan.",
     ["Your sales show up here as soon as you collect AH gold from your mailbox."] = "Tes ventes apparaissent ici dès que tu récupères l'or de l'HV au courrier.",
     ["← Settings"] = "← Réglages",
@@ -613,6 +615,11 @@ ns.AddLocale("frFR", {
     ["Watch"] = "Suivre",
     ["Watched"] = "Suivis",
     ["What the watched items you hold are worth now, minus what they cost: the price paid for the units you bought, 0 for those you looted or crafted, and the AH deposits lost relisting them."] = "Ce que valent maintenant les objets suivis que tu as, moins leur coût : le prix payé pour les unités achetées, 0 pour celles ramassées ou fabriquées, et les dépôts HV perdus en les remettant en vente.",
+
+    -- Origins.lua
+    ["%d still held: sell above %s to make a profit"] = "%d encore en stock : vends au-dessus de %s pour gagner",
+    ["AH now %s (%s%d %%)"] = "HV maintenant %s (%s%d %%)",
+    ["|cffe0a83dIPG|r  bought at the AH: %s per unit on average (%d bought)"] = "|cffe0a83dIPG|r  acheté à l'HV : %s l'unité en moyenne (%d achetés)",
 
     -- Preview.lua
     ["%d item%s"] = "%d objet%s",

@@ -672,6 +672,8 @@ local function BuildSettings(page)
         "Highest stock the adaptive target can reach for an item that sells well.")
     Toggle(2, "Warn when vendoring AH-worthy loot", function() return st().vendorHints ~= false end,
         function(v) st().vendorHints = v end, "At the vendor: a tooltip line and a chat line when an item is worth much more at the AH. /ipg sold for the week.")
+    Toggle(2, "Your AH buy price in item tooltips", function() return st().buyPriceTooltip ~= false end,
+        function(v) st().buyPriceTooltip = v end, "For an item you bought at the AH: your average price per unit, how many you still hold, the lowest price to sell them at a profit and the AH price now.")
     Toggle(2, "Share scan prices with Auctionator", function() return st().shareAuctionator ~= false end,
         function(v) st().shareAuctionator = v end, "Each item scanned here also updates Auctionator's price, so its tooltip stays in sync.")
     Toggle(2, "Use the game's font", function() return st().gameFont end, function(v)

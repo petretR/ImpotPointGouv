@@ -151,6 +151,7 @@ end
 -- What you bought and still hold, followed until it is sold at the AH or to a vendor (oldest units
 -- first, like O.Split), for the Stock tab's Watched list. Returns
 --   items = { [name] = { boughtN, paid,      every unit bought and what it cost
+--                        ahN, ahPaid,         of those, bought at the AH
 --                        heldN, heldCost,     bought units not sold yet, and what they cost
 --                        heldAhN, heldAhCost } of those, bought at the AH (the % gain is on them)
 --   lost  = { [name] = copper }              AH deposits lost on expired or cancelled listings
@@ -170,8 +171,9 @@ function O.Trading()
             q[#q + 1] = { kind = e.kind, n = e.qty, unit = e.unit, ah = e.ah }
             if e.kind == "bought" then
                 local it = items[e.name]
-                if not it then it = { boughtN = 0, paid = 0, heldN = 0, heldCost = 0, heldAhN = 0, heldAhCost = 0 }; items[e.name] = it end
+                if not it then it = { boughtN = 0, paid = 0, heldN = 0, heldCost = 0, heldAhN = 0, heldAhCost = 0, ahN = 0, ahPaid = 0 }; items[e.name] = it end
                 it.boughtN, it.paid = it.boughtN + e.qty, it.paid + (e.unit or 0) * e.qty
+                if e.ah then it.ahN, it.ahPaid = it.ahN + e.qty, it.ahPaid + (e.unit or 0) * e.qty end
             end
         else
             local left = e.qty
@@ -205,3 +207,49 @@ function O.Trading()
     tradeCache.key, tradeCache.v = key, { items = items, lost = lost }
     return tradeCache.v
 end
+
+-- ------------------------------------------------------------ item tooltips: what you paid at the AH
+-- For an item you bought at the AH: your average price per unit, how many you still hold, the lowest
+-- price to sell them at a profit (after the AH's 5 % cut) and the AH price now.
+function O.TooltipLines(id, name)
+    if not name then return nil end
+    local it = O.Trading().items[name]
+    if not it or (it.ahN or 0) <= 0 then return nil end
+    local fm = function(c) return ns.FormatMoney(math.floor(c + 0.5), { iconSize = 11 }) end
+    local avg = it.ahPaid / it.ahN
+    local lines = { (Tr("|cffe0a83dIPG|r  bought at the AH: %s per unit on average (%d bought)")):format(fm(avg), it.ahN) }
+    local held = it.heldAhN or 0
+    local now = id and ns.Prices.AHValue(id)
+    local nowText
+    if now and now > 0 then
+        local pct = math.floor((now / avg - 1) * 100 + 0.5)
+        nowText = (Tr("AH now %s (%s%d %%)")):format(fm(now), pct >= 0 and "+" or "", pct)
+    end
+    if held > 0 then
+        local heldAvg = it.heldAhCost / held
+        lines[2] = (Tr("%d still held: sell above %s to make a profit")):format(held, fm(heldAvg / 0.95))
+            .. (nowText and ("  ·  " .. nowText) or "")
+    elseif nowText then
+        lines[2] = nowText
+    end
+    return lines
+end
+
+local function BuyPriceTooltip(tt, data)
+    if tt ~= GameTooltip or not data or not data.id or not ns.db or ns.db.settings.buyPriceTooltip == false then return end
+    local link = tt.GetItem and select(2, tt:GetItem())
+    local name = (link and link:match("%[(.-)%]")) or ns.GetItemInfo(data.id)
+    local ok, lines = pcall(O.TooltipLines, data.id, name)
+    if not ok or not lines then return end
+    for _, l in ipairs(lines) do tt:AddLine(l, 0.85, 0.85, 0.85) end
+    tt:Show()
+end
+O._BuyPriceTooltip = BuyPriceTooltip
+
+local tipFrame = CreateFrame("Frame")
+tipFrame:RegisterEvent("PLAYER_LOGIN")
+tipFrame:SetScript("OnEvent", function()
+    if TooltipDataProcessor and Enum and Enum.TooltipDataType then
+        TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, BuyPriceTooltip)
+    end
+end)
