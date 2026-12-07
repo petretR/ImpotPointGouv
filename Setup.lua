@@ -161,7 +161,7 @@ function S.Refresh()
         for i, st in ipairs(steps) do
             local r = Row(i)
             r.step = st
-            r.mark:SetText(st.done and "|cff5cd173✓|r" or "|cffe0a83d•|r")
+            r.mark:SetText(st.done and "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t" or "|cffe0a83d•|r")
             r.text:SetText(st.text); r.text:SetTextColor(unpack(st.done and C.faint or C.text))
             r.how:SetText(st.done and "" or st.how)
             r:Show()
